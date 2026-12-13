@@ -53,32 +53,33 @@ $\varphi \ge 0$ and $\omega > 0$. Equivalently, $X = G / T$, with $G$ a
 Gamma variable of shape $1 - \alpha$ and rate 1, independent of $T$.
 
 Tying the Gamma shape to the power of the mixing law makes the density
-elementary. With $D = (\varphi + \omega)^\alpha - \varphi^\alpha$,
+elementary. With $D = (\varphi + \omega)^\alpha - \varphi^\alpha$, the
+density is
 
-$$
-f(x) = \frac{\alpha}{\Gamma(1 - \alpha)\, D}\,
-  \frac{e^{-\varphi x} - e^{-(\varphi + \omega) x}}{x^{1 + \alpha}},
-  \qquad x > 0,
-$$
+``` math
+f(x) = \frac{\alpha}{\Gamma(1 - \alpha)  D} 
+  \frac{e^{-\varphi x} - e^{-(\varphi + \omega) x}}{x^{1 + \alpha}}
+  \qquad x > 0
+```
 
 and the survival function has the closed form
 
-$$
+``` math
 P(X > x) = \frac{1}{D}\left\{
-  \frac{e^{-\varphi x} - e^{-(\varphi + \omega) x}}{\Gamma(1 - \alpha)\, x^{\alpha}}
-  - \varphi^\alpha\, Q(1 - \alpha, \varphi x)
-  + (\varphi + \omega)^\alpha\, Q(1 - \alpha, (\varphi + \omega) x)
-  \right\},
-$$
+  \frac{e^{-\varphi x} - e^{-(\varphi + \omega) x}}{\Gamma(1 - \alpha)  x^{\alpha}}
+  - \varphi^\alpha  Q(1 - \alpha, \varphi x)
+  + (\varphi + \omega)^\alpha  Q(1 - \alpha, (\varphi + \omega) x)
+  \right\}
+```
 
 where $Q$ is the regularised upper incomplete Gamma function. The
 Laplace transform and the mean are
 
-$$
-E\left(e^{-sX}\right) = \frac{(\varphi + \omega + s)^\alpha - (\varphi + s)^\alpha}{D},
+``` math
+E\left(e^{-sX}\right) = \frac{(\varphi + \omega + s)^\alpha - (\varphi + s)^\alpha}{D}
 \qquad
-E(X) = \frac{\alpha \left\{\varphi^{\alpha - 1} - (\varphi + \omega)^{\alpha - 1}\right\}}{D},
-$$
+E(X) = \frac{\alpha \left\{\varphi^{\alpha - 1} - (\varphi + \omega)^{\alpha - 1}\right\}}{D}
+```
 
 and the moments of every real order are known in closed form
 (`atropos_moment()`).
@@ -95,7 +96,7 @@ What the parameters do:
   near zero: the density is unbounded at zero when $\alpha > 0$.
 - If $\varphi > 0$, the right tail is exponential and every moment
   exists. If $\varphi = 0$, the tail is a power law,
-  $P(X > x) \sim x^{-\alpha} / \{\Gamma(1 - \alpha)\, \omega^\alpha\}$.
+  $P(X > x) \sim x^{-\alpha} / \lbrace \Gamma(1 - \alpha) \omega^\alpha \rbrace$.
 
 The family contains three known laws as limits, which the package
 accepts as parameter values when $\varphi > 0$:
