@@ -44,9 +44,74 @@ install.packages("atropos", repos = c("https://rodrigosqrt3.r-universe.dev",
 
 ## The distribution
 
+Let $T$ be a random rate on the interval $(\varphi, \varphi + \omega)$
+such that $T^\alpha$ is uniform on
+$(\varphi^\alpha, (\varphi + \omega)^\alpha)$, and, given $T = t$, let
+$X$ have a Gamma distribution with shape $1 - \alpha$ and rate $t$. Then
+$X$ is an Atropos variable with parameters $0 < \alpha < 1$,
+$\varphi \ge 0$ and $\omega > 0$. Equivalently, $X = G / T$, with $G$ a
+Gamma variable of shape $1 - \alpha$ and rate 1, independent of $T$.
+
+Tying the Gamma shape to the power of the mixing law makes the density
+elementary. With $D = (\varphi + \omega)^\alpha - \varphi^\alpha$,
+
+$$
+f(x) = \frac{\alpha}{\Gamma(1 - \alpha)\, D}\,
+  \frac{e^{-\varphi x} - e^{-(\varphi + \omega) x}}{x^{1 + \alpha}},
+  \qquad x > 0,
+$$
+
+and the survival function has the closed form
+
+$$
+P(X > x) = \frac{1}{D}\left\{
+  \frac{e^{-\varphi x} - e^{-(\varphi + \omega) x}}{\Gamma(1 - \alpha)\, x^{\alpha}}
+  - \varphi^\alpha\, Q(1 - \alpha, \varphi x)
+  + (\varphi + \omega)^\alpha\, Q(1 - \alpha, (\varphi + \omega) x)
+  \right\},
+$$
+
+where $Q$ is the regularised upper incomplete Gamma function. The
+Laplace transform and the mean are
+
+$$
+E\left(e^{-sX}\right) = \frac{(\varphi + \omega + s)^\alpha - (\varphi + s)^\alpha}{D},
+\qquad
+E(X) = \frac{\alpha \left\{\varphi^{\alpha - 1} - (\varphi + \omega)^{\alpha - 1}\right\}}{D},
+$$
+
+and the moments of every real order are known in closed form
+(`atropos_moment()`).
+
+What the parameters do:
+
+- $\varphi$ is a rate. If $X$ has parameters
+  $(\alpha, \varphi, \omega)$, then $cX$ has parameters
+  $(\alpha, \varphi / c, \omega / c)$.
+- $\omega$ is the width of the range of rates. The hazard of $X$
+  decreases, from infinity at zero to $\varphi$, because the members
+  with high rates leave the population first.
+- $\alpha$ sets how the rates are spread over that range, and the shape
+  near zero: the density is unbounded at zero when $\alpha > 0$.
+- If $\varphi > 0$, the right tail is exponential and every moment
+  exists. If $\varphi = 0$, the tail is a power law,
+  $P(X > x) \sim x^{-\alpha} / \{\Gamma(1 - \alpha)\, \omega^\alpha\}$.
+
+The family contains three known laws as limits, which the package
+accepts as parameter values when $\varphi > 0$:
+
+| Parameters | Law |
+|----|----|
+| $\omega = 0$ | Gamma, shape $1 - \alpha$ and rate $\varphi$ |
+| $\alpha = 0$ | Frullani exponential (Baker 2014): an exponential with a log-uniform rate on $(\varphi, \varphi + \omega)$ |
+| $\alpha = \omega = 0$ | exponential with rate $\varphi$ |
+
+## In R
+
 The functions work like `dgamma()` or `pweibull()`: vectorised, with
-`log`, `lower.tail` and `log.p` arguments. The parameters are given as
-($\alpha$, $\varphi$, $\omega$).
+`log`, `lower.tail` and `log.p` arguments. The parameters are given in
+the order ($\alpha$, $\varphi$, $\omega$), as `alpha`, `phi` and
+`omega`. `ratropos()` draws $G / T$ directly, so it is exact.
 
 ``` r
 library(atropos)
