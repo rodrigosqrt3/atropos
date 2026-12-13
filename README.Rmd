@@ -108,7 +108,14 @@ and uses it to test Van Valen's (1973) law of constant extinction.
 
 ## Where the distribution comes from
 
-The same law appears in the simulation of tempered stable
+The Atropos distribution was derived in a Probability course of the MSc in
+Statistics at the Universidade Federal do Rio Grande do Sul (UFRGS), Brazil,
+as a Gamma variable with a random rate. It was then developed in a Survival
+Analysis course, as a model for lifetimes with censoring, and from there
+into this package.
+
+The derivation was independent, and only later did it turn out that the
+same law appears in the simulation of tempered stable
 Ornstein-Uhlenbeck processes, as the law of the jumps (Zhang 2011; Sabino
 and Cufaro Petroni 2022), and its $\alpha = 0$ boundary is the Frullani
 exponential distribution of Baker (2014). The package adds what a
