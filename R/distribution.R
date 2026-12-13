@@ -343,10 +343,52 @@ log_cdf <- function(x, alpha, phi, omega) {
     out[fail] <- log_tail_gl(x[fail], alpha[fail], phi[fail], omega[fail],
                              upper = FALSE)
   }
+  zero <- which(!gam & is.na(out) & phi == 0)
+  if (length(zero)) {
+    out[zero] <- log_cdf_phi0(x[zero], alpha[zero], omega[zero])
+  }
   for (i in which(!gam & is.na(out))) {
     out[i] <- log_cdf_mixture(x[i], alpha[i], phi[i], omega[i])
   }
   out
+}
+
+#' log P(X <= x) for phi = 0 (alpha > 0), without cancellation
+#'
+#' Integrating the density f(y) = alpha y^(-1-alpha) (1 - exp(-omega y)) /
+#' (Gamma(1 - alpha) omega^alpha) from 0 to x and putting t = omega y gives
+#' P(X <= x) = alpha J(omega x) / Gamma(1 - alpha), with
+#' J(z) = int_0^z t^(-1-alpha) (1 - exp(-t)) dt, a positive integral. The
+#' closed form subtracts terms of order 1 whose difference is of order
+#' alpha, so it fails for small alpha; this form keeps the factor alpha
+#' outside. For z <= 1, J is the alternating series
+#' sum_{n >= 1} (-1)^(n+1) z^(n - alpha) / (n! (n - alpha)); for z > 1,
+#' J(z) = J(1) + int_0^log(z) exp(-alpha s) (1 - exp(-exp(s))) ds.
+#' @noRd
+log_cdf_phi0 <- function(x, alpha, omega) {
+  lz <- log(omega) + log(x)
+  alpha <- rep_len(alpha, length(lz))
+  out <- vapply(seq_along(lz), function(i) {
+    a <- alpha[i]
+    log(a) - lgamma(1 - a) + log_j_phi0(lz[i], a)
+  }, numeric(1))
+  pmin(out, 0)
+}
+
+#' log J(z) for log_cdf_phi0(), from lz = log(z) (z may overflow)
+#' @noRd
+log_j_phi0 <- function(lz, alpha) {
+  series <- function(z) {
+    n <- 1:30
+    sum((-1)^(n + 1) * z^(n - 1) / (factorial(n) * (n - alpha)))
+  }
+  if (lz <= 0) {
+    return((1 - alpha) * lz + log(series(exp(lz))))
+  }
+  g <- function(s) exp(-alpha * s) * (-expm1(-exp(s)))
+  rest <- stats::integrate(g, 0, lz, rel.tol = 1e-12, abs.tol = 0,
+                           subdivisions = 2000L)$value
+  log(series(1) + rest)
 }
 
 #' Frullani exponential (alpha = 0, phi > 0, omega > 0): closed forms

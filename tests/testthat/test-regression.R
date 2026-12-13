@@ -97,6 +97,7 @@ test_that("predict gives means, quantiles, survival and density", {
   # quantiles are proportional to the mean
   expect_equal(q[, 1] / mu, rep(q[1, 1] / mu[1], 3), ignore_attr = TRUE)
   expect_error(predict(fit, nd, type = "survival"), "times")
+  expect_error(predict(fit, nd, type = "quantile", p = NULL), "'p'")
 })
 
 test_that("factors and newdata work as in lm", {
@@ -233,4 +234,14 @@ test_that("interval-censored responses give the censored likelihood", {
   a <- stats::qnorm(patropos(d$lo, pr$alpha, pr$phi, pr$omega))
   b <- stats::qnorm(patropos(d$hi, pr$alpha, pr$phi, pr$omega))
   expect_true(all(r >= a & r <= b))
+})
+
+test_that("the likelihood is infinite where the mean makes the rates overflow", {
+  # with the identity link a positive mean of 1e-320 gives
+  # phi = E(X; alpha, 1, psi) / mu = Inf, an invalid point
+  cens <- cens_from_x(c(1, 2), NULL)
+  X <- matrix(1, 2, 1)
+  lk <- stats::make.link("identity")
+  expect_identical(reg_nll(1e-320, 0.5, 1, cens, X, lk), Inf)
+  expect_true(is.finite(reg_nll(1, 0.5, 1, cens, X, lk)))
 })

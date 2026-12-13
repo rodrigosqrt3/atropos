@@ -1,6 +1,6 @@
-# atropos 0.0.0.9000
+# atropos 0.1.0
 
-* First version: density, distribution, quantile, hazard and random
+* First release: density, distribution, quantile, hazard and random
   generation functions (`datropos()`, `patropos()`, `qatropos()`,
   `hatropos()`, `ratropos()`), moments and the Laplace transform.
 * `atropos_fit()`: maximum likelihood fit with right, left and interval

@@ -1,6 +1,6 @@
 Package: atropos
 Title: The Atropos Distribution for Positive Data
-Version: 0.0.0.9000
+Version: 0.1.0
 Authors@R: person("Rodrigo Fonseca", "Villa", email = "rodrigo03.villa@gmail.com",
            role = c("aut", "cre"),
            comment = c(ORCID = "0009-0005-2938-2270"))
@@ -11,7 +11,11 @@ Description: Density, distribution function, quantile function, hazard and
     to the power. The family has closed-form density, survival function,
     Laplace transform and fractional moments, and contains the Gamma
     distribution and the Frullani exponential distribution of Baker (2014)
-    <doi:10.48550/arXiv.1408.3490> as limiting cases.
+    <doi:10.48550/arXiv.1408.3490> as limiting cases. Includes maximum
+    likelihood fitting with right, left and interval censoring, the boundary
+    models, and a mean regression model for censored data.
+URL: https://github.com/rodrigosqrt3/atropos
+BugReports: https://github.com/rodrigosqrt3/atropos/issues
 License: GPL (>= 3)
 Depends:
     R (>= 3.5)

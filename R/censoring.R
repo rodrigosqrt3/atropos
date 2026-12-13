@@ -108,11 +108,6 @@ cens_center <- function(cens) {
   v
 }
 
-# Number of observations that carry information beyond "X > 0".
-cens_informative <- function(cens) {
-  sum(cens$code != 0L | cens$time1 > 0)
-}
-
 cens_describe <- function(cens) {
   k <- c(exact = sum(cens$code == 1L), right = sum(cens$code == 0L),
          left = sum(cens$code == 2L), interval = sum(cens$code == 3L))

@@ -271,3 +271,27 @@ test_that("the Gauss-Legendre mixture rule matches adaptive integration", {
   expect_equal(nrow(gauss_legendre(5)$x |> as.matrix()), 5L)
   expect_equal(sum(gl_nodes(48L)$w), 2)
 })
+
+test_that("tiny alpha keeps the distribution function accurate", {
+  # phi = 0: P(X <= x) = alpha Ein(omega x) / Gamma(1 - alpha) + O(alpha^2),
+  # with Ein(1) = int_0^1 (1 - exp(-t)) / t dt = 0.7965995992970531
+  expect_equal(patropos(1, 1e-8, 0, 1), 1e-8 * 0.7965995992970531,
+               tolerance = 1e-7)
+  # the closed form fails there; the phi = 0 integral agrees with it where
+  # it does not
+  expect_true(is.na(log_cdf_closed(1, 1e-8, 0, 1)))
+  x <- c(1e-6, 0.01, 1, 30, 1e4)
+  expect_equal(log_cdf_phi0(x, 0.3, 2), log_cdf_closed(x, 0.3, 0, 2),
+               tolerance = 1e-12)
+  expect_equal(log_cdf_phi0(1e300, 0.5, 1e300), 0)
+  v <- patropos(10^seq(-10, 10), 1e-8, 0, 1)
+  expect_true(all(diff(v) > 0))
+  # phi > 0: when the closed form and the Gauss-Legendre rule both decline,
+  # the mixture integral is used; check it against the density
+  expect_true(is.na(log_cdf_closed(0.01, 1e-8, 1, 1e8)))
+  expect_true(is.na(log_tail_gl(0.01, 1e-8, 1, 1e8, upper = FALSE)))
+  ref <- stats::integrate(function(s) {
+    exp(s + datropos(exp(s), 1e-8, 1, 1e8, log = TRUE))
+  }, -700, log(0.01), rel.tol = 1e-12, subdivisions = 5000L)$value
+  expect_equal(patropos(0.01, 1e-8, 1, 1e8), ref, tolerance = 1e-10)
+})

@@ -32,9 +32,14 @@ The package provides:
 
 ## Installation
 
+The development version, from GitHub or from R-universe:
+
 ``` r
 # install.packages("remotes")
 remotes::install_github("rodrigosqrt3/atropos")
+
+install.packages("atropos", repos = c("https://rodrigosqrt3.r-universe.dev",
+                                      "https://cloud.r-project.org"))
 ```
 
 ## The distribution

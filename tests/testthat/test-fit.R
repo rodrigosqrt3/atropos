@@ -227,3 +227,15 @@ test_that("interval data with exact zero lower limits are accepted", {
   expect_error(atropos_fit(survival::Surv(1:3, 2:4, c(1, 0, 1))),
                "not supported")
 })
+
+test_that("standard errors are NA when the information is not positive", {
+  # a Frullani fit to strongly heavy-tailed data: omega runs off to a very
+  # large value, where the inverted Hessian has a non-positive diagonal
+  set.seed(7)
+  x <- ratropos(20, 0.9, 1, 9)
+  fit <- atropos_fit(x, fixed = list(alpha = 0), boundaries = FALSE)
+  expect_identical(fit$model, "frullani")
+  expect_gt(fit$estimate[["omega"]], 1e6)
+  expect_true(all(is.na(fit$se)))
+  expect_true(all(is.na(fit$vcov)))
+})
