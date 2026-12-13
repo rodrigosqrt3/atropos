@@ -1,0 +1,24 @@
+Package: atropos
+Title: The Atropos Distribution for Positive Data
+Version: 0.0.0.9000
+Authors@R: person("Rodrigo Fonseca", "Villa", email = "rodrigo03.villa@gmail.com",
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0009-0005-2938-2270"))
+Description: Density, distribution function, quantile function, hazard and
+    random generation for the Atropos distribution, a three-parameter family
+    on the positive half-line. An Atropos variable is a Gamma variable whose
+    rate is random, with a truncated power law, and whose Gamma shape is tied
+    to the power. The family has closed-form density, survival function,
+    Laplace transform and fractional moments, and contains the Gamma
+    distribution and the Frullani exponential distribution of Baker (2014)
+    <doi:10.48550/arXiv.1408.3490> as limiting cases.
+License: GPL (>= 3)
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Imports:
+    stats
+Suggests:
+    KMsurv,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.1

@@ -1,0 +1,6 @@
+^\.Rproj\.user$
+^.*\.Rproj$
+^\.gitignore$
+^research$
+^cran-comments\.md$
+^LICENSE\.md$
