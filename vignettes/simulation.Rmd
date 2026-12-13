@@ -1,0 +1,252 @@
+---
+title: "How well does atropos_fit() work? A Monte Carlo study"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How well does atropos_fit() work? A Monte Carlo study}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", echo = FALSE)
+```
+
+```{r read}
+summ <- read.csv(system.file("extdata", "simulation_summary.csv",
+                             package = "atropos"))
+lrt <- read.csv(system.file("extdata", "simulation_lrt.csv",
+                            package = "atropos"))
+pct <- function(x) sprintf("%.1f", 100 * x)
+num <- function(x, d = 3) formatC(x, format = "f", digits = d)
+pick <- function(scen, cens = 0) summ[summ$scenario == scen & summ$cens == cens, ]
+```
+
+This vignette reports a simulation study of maximum likelihood estimation for
+the Atropos distribution with `atropos_fit()`. The study took about two and
+a half hours on ten cores, so the vignette does not run it. It only reads the
+summary tables stored in the package. The code that produced them is in the
+package sources, in `data-raw/simulation.R` and `data-raw/simulation-summary.R`.
+
+## Design
+
+The Atropos family is a scale family: if $X$ has parameters
+$(\alpha, \phi, \omega)$, then $cX$ has parameters
+$(\alpha, \phi / c, \omega / c)$. So $\phi = 1$ in every scenario, with no
+loss of generality. There are five scenarios:
+
+| Scenario | $\alpha$ | $\phi$ | $\omega$ | Where it lies |
+|---|---|---|---|---|
+| interior | 0.5 | 1 | 9 | inside the parameter space |
+| wide | 0.3 | 1 | 99 | inside, with $\omega$ much larger than $\phi$ |
+| gamma | 0.5 | 1 | 0 | on the Gamma boundary ($\omega = 0$) |
+| frullani | 0 | 1 | 9 | on the Frullani boundary ($\alpha = 0$) |
+| exponential | 0 | 1 | 0 | on both boundaries (the exponential law) |
+
+Each scenario was run with $n = 50, 100, 250, 500$ and $1000$, without
+censoring and with 30% type I right censoring (every observation above the
+0.7 quantile of the true law is censored there). There were 1000 replicates
+of each combination, 50,000 fits in all. Every fit converged, and none needed
+more than a minute.
+
+`atropos_fit()` fits the full model and the three boundary models, and
+returns the one with the largest likelihood. The full model always had a
+log-likelihood at least as large as each boundary model, as it should.
+
+## Estimation inside the parameter space
+
+Without censoring, the estimates behave as maximum likelihood theory says.
+Bias and root mean squared error (RMSE) shrink with $n$, and the 95% Wald
+intervals reach their nominal coverage. For $\phi$ that takes a few hundred
+observations.
+
+```{r interior}
+show_est <- function(d) {
+  data.frame(
+    n = d$n,
+    `alpha bias` = num(d$alpha_bias), `alpha RMSE` = num(d$alpha_rmse),
+    `alpha cover` = pct(d$cover_alpha),
+    `phi bias` = num(d$phi_bias), `phi RMSE` = num(d$phi_rmse),
+    `phi cover` = pct(d$cover_phi),
+    `omega median` = num(d$omega_median, 1), `omega cover` = pct(d$cover_omega),
+    check.names = FALSE)
+}
+knitr::kable(show_est(pick("interior")),
+             caption = "Interior scenario (0.5, 1, 9), no censoring. Coverage of the 95% Wald intervals in %.")
+knitr::kable(show_est(pick("wide")),
+             caption = "Wide scenario (0.3, 1, 99), no censoring.")
+```
+
+The coverage is computed only over the fits where the standard errors exist.
+With small samples, a fit often ends on a boundary, where they are not
+defined. The proportion of fits with standard errors was
+`r pct(pick("interior")$se_available[1])`% at $n = 50$ and
+`r pct(pick("interior")$se_available[5])`% at $n = 1000$ in the interior
+scenario.
+
+## Choosing the model
+
+How often each model has the smallest AIC:
+
+```{r aic, results = "asis"}
+show_aic <- function(scen, cens = 0) {
+  d <- pick(scen, cens)
+  data.frame(n = d$n, Atropos = pct(d$aic_atropos), Gamma = pct(d$aic_gamma),
+             Frullani = pct(d$aic_frullani),
+             exponential = pct(d$aic_exponential))
+}
+for (s in c("interior", "wide", "gamma", "frullani", "exponential")) {
+  cat(knitr::kable(show_aic(s),
+                   caption = paste0("Scenario ", s, ", no censoring: model chosen by AIC (%).")),
+      sep = "\n")
+  cat("\n")
+}
+```
+
+With 500 or more observations, AIC chooses the true model in 88% or more
+of the samples in every scenario. With 50 or 100 observations it prefers the simpler models: in the
+interior scenario, the Gamma model wins more often than the full one.
+
+## Testing the boundaries
+
+The likelihood ratio test of the Gamma model against the Atropos model has
+its null hypothesis on the boundary of the parameter space ($\omega = 0$).
+The same holds for the Frullani model ($\alpha = 0$). In a regular problem
+with the parameter on the boundary, the statistic converges to an equal
+mixture of $\chi^2_0$ and $\chi^2_1$ (Self and Liang 1987). At level 5%, the
+critical value is then `r num(qchisq(0.9, 1), 2)`, not the
+`r num(qchisq(0.95, 1), 2)` of the $\chi^2_1$.
+
+```{r size}
+show_size <- function(scen, test) {
+  d <- pick(scen)
+  data.frame(n = d$n,
+             `statistic = 0` = pct(d[[paste0("lrt_", test, "_zero")]]),
+             `chi2(1)` = pct(d[[paste0("rej_", test, "_chi1")]]),
+             `50:50 mixture` = pct(d[[paste0("rej_", test, "_mix")]]),
+             check.names = FALSE)
+}
+knitr::kable(show_size("gamma", "gamma"),
+             caption = "Gamma scenario: test of the Gamma model. Rejection rate (%) at level 5% with each critical value, and % of statistics equal to zero.")
+knitr::kable(show_size("frullani", "frullani"),
+             caption = "Frullani scenario: test of the Frullani model.")
+```
+
+With the mixture critical value, both tests have sizes between 2% and 5%:
+at or a little below the nominal level, at every sample size. About
+half of the statistics, or a little more, are exactly zero, as the mixture
+predicts. The $\chi^2_1$ critical value gives a
+conservative test, with a size near 2%.
+
+The upper quantiles of the statistic, under each null hypothesis, against
+those of the mixture:
+
+```{r quantiles}
+mix_q <- function(p) ifelse(p <= 0.5, 0, qchisq(2 * p - 1, 1))
+show_q <- function(scen) {
+  d <- lrt[lrt$scenario == scen & lrt$test == scen & lrt$cens == 0 &
+             lrt$prob >= 0.75, ]
+  w <- reshape(d[, c("n", "prob", "quantile")], idvar = "prob",
+               timevar = "n", direction = "wide")
+  names(w) <- c("probability", paste("n =", sort(unique(d$n))))
+  w[-1] <- lapply(w[-1], num, d = 2)
+  cbind(w, mixture = num(mix_q(w$probability), 2))
+}
+knitr::kable(show_q("gamma"), row.names = FALSE,
+             caption = "Quantiles of the statistic for the Gamma model, Gamma scenario.")
+knitr::kable(show_q("frullani"), row.names = FALSE,
+             caption = "Quantiles of the statistic for the Frullani model, Frullani scenario.")
+```
+
+On the exponential law, both boundaries hold at once, and the two tests
+above are very conservative (sizes of 1 to 2%). The test of the exponential
+model against the Atropos model with a $\chi^2_2$ critical value is also
+conservative there.
+
+The power of the tests, when the data come from the interior scenarios:
+
+```{r power}
+pw <- rbind(
+  data.frame(scenario = "interior", n = pick("interior")$n,
+             Gamma = pct(pick("interior")$rej_gamma_mix),
+             Frullani = pct(pick("interior")$rej_frullani_mix)),
+  data.frame(scenario = "wide", n = pick("wide")$n,
+             Gamma = pct(pick("wide")$rej_gamma_mix),
+             Frullani = pct(pick("wide")$rej_frullani_mix)))
+knitr::kable(pw, caption = "Rejection rate (%) of the Gamma and Frullani models at level 5%, mixture critical value, no censoring.")
+```
+
+## The Gamma boundary is not a regular boundary
+
+The tests behave well, but the estimates near the Gamma boundary need care.
+For a small $\omega$, the Atropos law is, to first order, a Gamma law with
+rate $\phi + \omega / 2$. At $\omega = 0$ the score for $\omega$ is exactly
+half the score for $\phi$. So the Fisher information is singular there, and
+$\phi$ and $\omega$ are not separately identified to first order. In the
+Gamma scenario this shows up as:
+
+* $\hat\omega$ approaches zero slowly. Its Wald intervals lose coverage as
+  $n$ grows, from `r pct(pick("gamma")$cover_omega[1])`% at $n = 50$ to
+  `r pct(pick("gamma")$cover_omega[5])`% at $n = 1000$.
+* $\hat\phi$ keeps a bias of about `r num(pick("gamma")$phi_bias[5], 2)` at
+  $n = 1000$, because the fits with $\hat\omega > 0$ trade some $\phi$ for
+  some $\omega$. Its Wald intervals cover only
+  `r pct(pick("gamma")$cover_phi[5])`% of the time.
+* $\hat\alpha$ is not affected: its bias and coverage are as in the
+  interior scenario.
+
+Standard errors near the Gamma boundary should therefore be read with care.
+The likelihood ratio test above is the better tool for asking whether
+$\omega$ is needed at all.
+
+## Censoring hides the difference between $\phi$ and $\omega$
+
+Censoring changes the picture for the interior scenario:
+
+```{r censored}
+d <- pick("interior", 0.3)
+knitr::kable(cbind(show_est(d), `Gamma fits` = pct(d$mle_gamma)),
+             caption = "Interior scenario (0.5, 1, 9), 30% right-censored. The last column is the % of fits on the Gamma boundary.")
+```
+
+Even with 1000 observations, a fifth of the fits end on the Gamma boundary,
+and the coverage of $\phi$ stays far from 95%. This is not a failure of the
+optimiser. For several of these samples we started the optimisation at the
+true parameters, and it reached the same point on the boundary, whose
+likelihood was higher than at the truth.
+
+The reason is that $\phi$ and $\omega$ are told apart mainly in the right
+tail. The Atropos law is a mixture of exponential laws whose rates are all
+at least $\phi$, so far in the tail it decays at rate $\phi$. In this
+scenario, censoring at the 0.7 quantile removes everything above
+`r num(atropos::qatropos(0.7, 0.5, 1, 9), 2)`, a short distance compared with
+the tail scale $1 / \phi = 1$. Below that point a Gamma law fits
+the data about as well, and in these samples better. The shape $\alpha$ is
+still well estimated.
+
+In the wide scenario, where $\omega$ is much larger than $\phi$, the two
+parameters stay apart under the same censoring:
+
+```{r censored-wide}
+knitr::kable(show_est(pick("wide", 0.3)),
+             caption = "Wide scenario (0.3, 1, 99), 30% right-censored.")
+```
+
+## Summary
+
+* Without censoring, the maximum likelihood estimates and their Wald
+  intervals work as expected once there are a few hundred observations.
+* The likelihood ratio tests of the Gamma and Frullani models have sizes
+  at or a little below the nominal level with the critical value of the
+  50:50 mixture of $\chi^2_0$ and $\chi^2_1$. This is the critical value to
+  use; the $\chi^2_1$ one is more conservative.
+* Near the Gamma boundary, standard errors of $\phi$ and $\omega$ are not
+  reliable, because the Fisher information is singular there.
+* Under heavy right censoring, $\phi$ and $\omega$ can be hard to tell
+  apart, and the data may look like a Gamma sample even when they are not.
+
+## Reference
+
+Self, S. G. and Liang, K.-Y. (1987). Asymptotic properties of maximum
+likelihood estimators and likelihood ratio tests under nonstandard
+conditions. *Journal of the American Statistical Association*, 82(398),
+605-610.

@@ -14,3 +14,7 @@
 * `dinosaur_genera`: observed ranges of 1296 dinosaur genera from the
   Paleobiology Database, with the vignette `vignette("dinosaurs")` on
   Van Valen's law of constant extinction.
+* `vignette("simulation")`: a Monte Carlo study of `atropos_fit()` (50,000
+  fits), with estimation, model choice by AIC and the likelihood ratio tests
+  of the Gamma and Frullani boundaries. The vignette reads precomputed
+  tables; the study itself is in `data-raw/`.

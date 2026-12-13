@@ -5,7 +5,9 @@
 #   Rscript data-raw/simulation.R [workers]
 # It writes data-raw/simulation-output/simulation_raw.rds (one row per fit,
 # not in git) and inst/extdata/simulation_summary.csv (used by the
-# "simulation" vignette). With 11 workers it takes about an hour.
+# "simulation" vignette). Progress is written to
+# data-raw/simulation-output/progress.log, and an interrupted run resumes
+# from the last finished chunk of 1000 fits.
 #
 # The Atropos family is a scale family (cX has parameters phi / c, omega / c),
 # so phi = 1 in every scenario with no loss of generality.
@@ -43,12 +45,16 @@ one <- function(i) {
     status <- NULL
   }
   t0 <- proc.time()[["elapsed"]]
-  f <- tryCatch(atropos_fit(x, status), error = function(e) NULL)
+  # a fit that takes longer than time_limit seconds is stopped and recorded
+  # as failed, with its seed, so that it can be studied on its own
+  setTimeLimit(elapsed = time_limit, transient = TRUE)
+  f <- tryCatch(atropos_fit(x, status), error = function(e) e)
+  setTimeLimit(elapsed = Inf)
   time <- proc.time()[["elapsed"]] - t0
   base <- data.frame(scenario = sc$scenario, n = g$n, cens = g$cens,
-                     rep = g$rep, time = time)
-  if (is.null(f)) {
-    return(cbind(base, ok = FALSE))
+                     rep = g$rep, seed = g$seed, time = time)
+  if (inherits(f, "error")) {
+    return(cbind(base, ok = FALSE, error = conditionMessage(f)))
   }
   ll <- stats::setNames(f$models$loglik, f$models$model)
   se <- f$se[c("alpha", "phi", "omega")]
@@ -61,17 +67,34 @@ one <- function(i) {
         ll_frullani = ll[["frullani"]], ll_exponential = ll[["exponential"]])
 }
 
+time_limit <- 60
+chunk_size <- 1000
+chunks <- split(seq_len(nrow(grid)), ceiling(seq_len(nrow(grid)) / chunk_size))
+chunk_file <- function(k) file.path(outdir, sprintf("chunk_%03d.rds", k))
+log_file <- file.path(outdir, "progress.log")
+
 cl <- parallel::makeCluster(workers)
 invisible(parallel::clusterCall(cl, function() {
   suppressMessages(pkgload::load_all(".", quiet = TRUE))
   NULL
 }))
-parallel::clusterExport(cl, c("grid", "scenarios"))
+parallel::clusterExport(cl, c("grid", "scenarios", "time_limit"))
 t0 <- Sys.time()
-res <- parallel::parLapplyLB(cl, seq_len(nrow(grid)), one)
+# each chunk is saved as soon as it is done, and finished chunks are skipped,
+# so an interrupted run can be resumed
+for (k in seq_along(chunks)) {
+  if (file.exists(chunk_file(k))) next
+  res <- parallel::parLapplyLB(cl, chunks[[k]], one)
+  saveRDS(res, chunk_file(k))
+  cat(format(Sys.time()), " chunk ", k, "/", length(chunks), " done, ",
+      sum(!vapply(res, `[[`, logical(1), "ok")), " failed\n", sep = "",
+      file = log_file, append = TRUE)
+}
 parallel::stopCluster(cl)
 message("finished in ", format(Sys.time() - t0, digits = 3))
 
+res <- unlist(lapply(seq_along(chunks), function(k) readRDS(chunk_file(k))),
+              recursive = FALSE)
 all_names <- unique(unlist(lapply(res, names)))
 res <- do.call(rbind, lapply(res, function(r) {
   r[setdiff(all_names, names(r))] <- NA

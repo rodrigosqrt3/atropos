@@ -106,6 +106,15 @@ distribution to the ranges of dinosaur genera, with the dating uncertainty
 as interval censoring and the end-Cretaceous extinction as right censoring,
 and uses it to test Van Valen's (1973) law of constant extinction.
 
+## How well the fit works
+
+The vignette `vignette("simulation", package = "atropos")` reports a Monte
+Carlo study of `atropos_fit()`, with 50,000 fits: the accuracy of the
+estimates, how often AIC picks the right model, and the size of the
+likelihood ratio tests of the Gamma and Frullani boundaries. It also shows
+where the fit needs care: near the Gamma boundary, and under heavy right
+censoring.
+
 ## Where the distribution comes from
 
 The Atropos distribution started as an exercise in a Probability course of
