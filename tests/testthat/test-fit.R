@@ -52,7 +52,7 @@ test_that("the log-likelihood is the censored-data likelihood at the estimate", 
   # and no other point near the estimate is better
   expect_true(all(vapply(1:20, function(i) {
     q <- p * exp(stats::rnorm(3, sd = 0.01))
-    -atropos_nll(q[[1]], q[[2]], q[[3]], y, status) <= fit$loglik + 1e-8
+    -atropos_nll(q[[1]], q[[2]], q[[3]], cens_from_x(y, status)) <= fit$loglik + 1e-8
   }, logical(1))))
 })
 
@@ -150,4 +150,80 @@ test_that("one free parameter and fixed rates work", {
   f4 <- atropos_fit(x, fixed = list(omega = 2))
   expect_equal(coef(f4)[["omega"]], 2)
   expect_output(print(atropos_fit(x)), "Models compared")
+})
+
+test_that("Surv() responses of every supported type give their likelihood", {
+  skip_if_not_installed("survival")
+  set.seed(108)
+  x <- ratropos(300, alpha = 0.4, phi = 1, omega = 5)
+  p <- c(0.4, 1, 5)
+
+  # right censoring: the same as x with status
+  st <- as.numeric(x <= 1)
+  a <- atropos_fit(pmin(x, 1), st)
+  b <- atropos_fit(survival::Surv(pmin(x, 1), st))
+  expect_equal(coef(a), coef(b))
+  expect_equal(a$loglik, b$loglik)
+
+  # mixed exact, right, left and interval censoring (type "interval")
+  lo <- floor(x)
+  code <- rep(c(1L, 0L, 2L, 3L), length.out = 300)
+  t1 <- ifelse(code == 1L, x, ifelse(code == 2L, lo + 1, lo))
+  t2 <- ifelse(code == 3L, lo + 1, NA)
+  y <- survival::Surv(t1, t2, code, type = "interval")
+  ll <- function(p) {
+    sum(datropos(t1[code == 1], p[1], p[2], p[3], log = TRUE)) +
+      sum(patropos(t1[code == 0], p[1], p[2], p[3], lower.tail = FALSE,
+                   log.p = TRUE)) +
+      sum(patropos(t1[code == 2], p[1], p[2], p[3], log.p = TRUE)) +
+      sum(log(patropos(t2[code == 3], p[1], p[2], p[3]) -
+                patropos(t1[code == 3], p[1], p[2], p[3])))
+  }
+  cens <- cens_from_surv(y)
+  expect_equal(-atropos_nll(p[1], p[2], p[3], cens), ll(p))
+  fit <- atropos_fit(y)
+  expect_equal(fit$loglik, ll(coef(fit)), tolerance = 1e-10)
+  expect_equal(fit$events, sum(code == 1))
+  expect_output(print(fit), "75 interval-censored")
+
+  # left censoring (type "left")
+  yl <- survival::Surv(pmax(x, 0.2), as.numeric(x > 0.2), type = "left")
+  cl <- cens_from_surv(yl)
+  expect_equal(sort(unique(cl$code)), c(1L, 2L))
+  expect_equal(-atropos_nll(p[1], p[2], p[3], cl),
+               sum(datropos(x[x > 0.2], p[1], p[2], p[3], log = TRUE)) +
+                 sum(x <= 0.2) * patropos(0.2, p[1], p[2], p[3], log.p = TRUE))
+})
+
+test_that("interval probabilities are accurate in both tails", {
+  # far upper tail: differences of survival probabilities near 1e-200
+  l <- 400; u <- 401
+  lp <- log_interval_prob(l, u, 0.4, 1, 3)
+  ref <- log(stats::integrate(function(x) datropos(x, 0.4, 1, 3) * exp(400),
+                              l, u, rel.tol = 1e-12)$value) - 400
+  expect_equal(lp, ref, tolerance = 1e-9)
+  # far lower tail and a zero lower limit
+  lp2 <- log_interval_prob(1e-12, 2e-12, 0.4, 1, 3)
+  ref2 <- log(patropos(2e-12, 0.4, 1, 3) - patropos(1e-12, 0.4, 1, 3))
+  expect_equal(lp2, ref2, tolerance = 1e-9)
+  expect_equal(log_interval_prob(0, 2, 0.4, 1, 3),
+               patropos(2, 0.4, 1, 3, log.p = TRUE))
+  expect_equal(log_interval_prob(2, Inf, 0.4, 1, 3),
+               patropos(2, 0.4, 1, 3, lower.tail = FALSE, log.p = TRUE))
+})
+
+test_that("interval data with exact zero lower limits are accepted", {
+  skip_if_not_installed("survival")
+  set.seed(109)
+  x <- ratropos(200, alpha = 0.6, phi = 0.5, omega = 4)
+  hi <- ceiling(x)
+  y <- survival::Surv(rep(0, 200), hi, type = "interval2")
+  fit <- atropos_fit(y, boundaries = FALSE)
+  expect_true(is.finite(fit$loglik))
+  expect_equal(fit$events, 0L)
+  expect_error(atropos_fit(y, status = rep(1, 200)), "only with a numeric")
+  expect_error(atropos_fit(survival::Surv(c(-1, 1), c(1, 2), type = "interval2")),
+               "positive")
+  expect_error(atropos_fit(survival::Surv(1:3, 2:4, c(1, 0, 1))),
+               "not supported")
 })

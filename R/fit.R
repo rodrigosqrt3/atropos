@@ -1,15 +1,19 @@
 #' Maximum likelihood fit of the Atropos distribution
 #'
-#' Fits the Atropos distribution to positive data, possibly right censored,
-#' by maximum likelihood. The two boundary models of the family, the Gamma
+#' Fits the Atropos distribution to positive data, possibly censored (right,
+#' left or interval censoring), by maximum likelihood. The two boundary models of the family, the Gamma
 #' distribution (`omega = 0`) and the Frullani exponential distribution
 #' (`alpha = 0`), and their common corner, the exponential distribution, are
 #' fitted as well, and the fit with the largest likelihood is returned.
 #'
 #' @details
-#' The log-likelihood is
-#' \deqn{\ell = \sum_{i} \{\delta_i \log f(x_i) + (1 - \delta_i) \log S(x_i)\},}
-#' where \eqn{\delta_i} is `status` and \eqn{S} the survival function. It is
+#' The log-likelihood adds \eqn{\log f(x_i)} for an exact value,
+#' \eqn{\log S(x_i)} for a right-censored one, \eqn{\log F(x_i)} for a
+#' left-censored one and \eqn{\log\{F(u_i) - F(l_i)\}} for a value known
+#' only to lie in \eqn{(l_i, u_i]}, where \eqn{F} is the distribution
+#' function and \eqn{S = 1 - F}. Censored data are given as a
+#' [survival::Surv()] object; interval censoring with \eqn{l_i = 0} is
+#' allowed, for values known only to be below \eqn{u_i}. It is
 #' maximised with [stats::optim()] over \eqn{\mathrm{logit}(\alpha)},
 #' \eqn{\log \phi} and \eqn{\log \omega}, starting from a grid of values of
 #' \eqn{\alpha} and \eqn{\omega / \phi} with `phi` chosen to match the
@@ -29,9 +33,12 @@
 #' = 0)` fits the Frullani exponential distribution, `fixed = list(omega =
 #' 0)` the Gamma distribution with shape at most 1.
 #'
-#' @param x positive numeric vector of observations (times).
-#' @param status optional vector of event indicators, 1 for an observed value
-#'   and 0 for a right-censored one; by default all values are observed.
+#' @param x positive numeric vector of observations (times), or a
+#'   [survival::Surv()] object of type `"right"`, `"left"`, `"interval"` or
+#'   `"interval2"`.
+#' @param status optional vector of event indicators for a numeric `x`, 1
+#'   for an observed value and 0 for a right-censored one; by default all
+#'   values are observed.
 #' @param fixed optional named list of parameter values to hold fixed, with
 #'   names among `alpha`, `phi` and `omega`.
 #' @param boundaries logical; if `TRUE` (default) the boundary models are
@@ -50,9 +57,12 @@
 #'       `"exponential"`;}
 #'     \item{`models`}{data frame with the log-likelihood, number of free
 #'       parameters and AIC of each model fitted;}
-#'     \item{`n`, `events`}{number of observations and of observed values;}
+#'     \item{`n`, `events`}{number of observations and of exact values;}
 #'     \item{`convergence`}{the [stats::optim()] code of the returned fit;}
-#'     \item{`x`, `status`, `call`}{the data and the call.}
+#'     \item{`data`}{the data as a data frame with columns `time1`, `time2`
+#'       and `code` (1 exact, 0 right, 2 left, 3 interval censored, as in
+#'       [survival::Surv()]);}
+#'     \item{`call`}{the call.}
 #'   }
 #'   Methods exist for [coef()], [vcov()], [logLik()], [nobs()] and
 #'   [print()], so [AIC()] and [BIC()] work.
@@ -77,36 +87,38 @@
 #'
 #' # the Frullani exponential distribution only
 #' atropos_fit(x, fixed = list(alpha = 0))
+#'
+#' # interval-censored data: values known only up to the unit interval
+#' if (requireNamespace("survival", quietly = TRUE)) {
+#'   y <- survival::Surv(floor(x), floor(x) + 1, type = "interval2")
+#'   atropos_fit(y)
+#' }
 #' @export
 atropos_fit <- function(x, status = NULL, fixed = NULL, boundaries = TRUE,
                         control = list()) {
   call <- match.call()
-  if (!is.numeric(x) || !length(x) || anyNA(x) || any(!is.finite(x)) ||
-      any(x <= 0)) {
-    stop("'x' must be a vector of positive finite numbers", call. = FALSE)
+  if (inherits(x, "Surv")) {
+    if (!is.null(status)) {
+      stop("give 'status' only with a numeric 'x'", call. = FALSE)
+    }
+    cens <- cens_from_surv(x)
+  } else {
+    cens <- cens_from_x(x, status)
   }
-  if (is.null(status)) {
-    status <- rep(1, length(x))
-  }
-  if (length(status) != length(x) || anyNA(status) ||
-      !all(status %in% c(0, 1))) {
-    stop("'status' must be 0 or 1, one value per observation", call. = FALSE)
-  }
-  status <- as.numeric(status)
-  if (sum(status) < 2) {
+  if (sum(cens$code != 0L) < 2) {
     stop("at least two uncensored observations are needed", call. = FALSE)
   }
   fixed <- check_fixed(fixed)
 
-  fits <- list(atropos = fit_one(x, status, fixed, control))
+  fits <- list(atropos = fit_one(cens, fixed, control))
   # The boundaries need phi > 0, so they are skipped when phi is fixed at 0.
   phi_ok <- is.null(fixed$phi) || fixed$phi > 0
   if (boundaries && phi_ok && is.null(fixed$alpha) && is.null(fixed$omega)) {
-    fits$gamma <- fit_one(x, status, c(fixed, list(omega = 0)), control)
-    fits$frullani <- fit_one(x, status, c(fixed, list(alpha = 0)), control)
+    fits$gamma <- fit_one(cens, c(fixed, list(omega = 0)), control)
+    fits$frullani <- fit_one(cens, c(fixed, list(alpha = 0)), control)
     if (is.null(fixed$phi)) {
-      fits$exponential <- fit_one(x, status,
-                                  c(fixed, list(alpha = 0, omega = 0)), control)
+      fits$exponential <- fit_one(cens, c(fixed, list(alpha = 0, omega = 0)),
+                                  control)
     }
   }
   ll <- vapply(fits, `[[`, numeric(1), "loglik")
@@ -119,10 +131,9 @@ atropos_fit <- function(x, status = NULL, fixed = NULL, boundaries = TRUE,
   out <- fits[[best]]
   out$model <- model_name(out$estimate, fixed)
   out$models <- models
-  out$n <- length(x)
-  out$events <- sum(status)
-  out$x <- x
-  out$status <- status
+  out$n <- nrow(cens)
+  out$events <- sum(cens$code == 1L)
+  out$data <- cens
   out$call <- call
   class(out) <- "atropos_fit"
   out
@@ -162,30 +173,13 @@ model_name <- function(est, fixed) {
   else "atropos"
 }
 
-# Negative log-likelihood at natural parameters.
-atropos_nll <- function(alpha, phi, omega, x, status) {
+# Negative log-likelihood at natural parameters (scalars, or one per
+# observation in a regression).
+atropos_nll <- function(alpha, phi, omega, cens) {
   if (!all(valid_par(alpha, phi, omega))) {
     return(Inf)
   }
-  ev <- status == 1
-  if (length(phi) > 1L) {
-    # observation-specific parameters (regression)
-    pr <- recycle(x, alpha, phi, omega)
-    alpha <- pr[[2L]]
-    phi <- pr[[3L]]
-    omega <- pr[[4L]]
-    ll <- sum(datropos(x[ev], alpha[ev], phi[ev], omega[ev], log = TRUE))
-    if (any(!ev)) {
-      ll <- ll + sum(patropos(x[!ev], alpha[!ev], phi[!ev], omega[!ev],
-                              lower.tail = FALSE, log.p = TRUE))
-    }
-    return(if (is.na(ll)) Inf else -ll) # nocov
-  }
-  ll <- sum(datropos(x[ev], alpha, phi, omega, log = TRUE))
-  if (any(!ev)) {
-    ll <- ll + sum(patropos(x[!ev], alpha, phi, omega, lower.tail = FALSE,
-                            log.p = TRUE))
-  }
+  ll <- sum(cens_loglik(alpha, phi, omega, cens))
   if (is.na(ll)) Inf else -ll # nocov
 }
 
@@ -200,7 +194,7 @@ to_natural <- function(theta, free, fixed) {
   p
 }
 
-fit_one <- function(x, status, fixed, control) {
+fit_one <- function(cens, fixed, control) {
   free <- setdiff(c("alpha", "phi", "omega"), names(fixed))
   nll <- function(theta) {
     names(theta) <- free
@@ -208,23 +202,25 @@ fit_one <- function(x, status, fixed, control) {
     # the optimiser may visit extreme values, where numerical warnings are
     # expected and the value is replaced anyway
     v <- suppressWarnings(atropos_nll(p[["alpha"]], p[["phi"]], p[["omega"]],
-                                      x, status))
+                                      cens))
     if (is.finite(v)) v else 1e300
   }
 
-  # Exponential corner with phi free: closed form.
-  if (identical(free, "phi") && fixed$alpha == 0 && fixed$omega == 0) {
-    phi <- sum(status) / sum(x)
+  # Exponential corner with phi free and only right censoring: closed form.
+  if (identical(free, "phi") && fixed$alpha == 0 && fixed$omega == 0 &&
+      all(cens$code %in% c(0L, 1L))) {
+    d <- sum(cens$code == 1L)
+    phi <- d / sum(cens$time1)
     est <- c(alpha = 0, phi = phi, omega = 0)
-    se <- c(alpha = NA, phi = phi / sqrt(sum(status)), omega = NA)
+    se <- c(alpha = NA, phi = phi / sqrt(d), omega = NA)
     return(list(estimate = est, se = se,
                 vcov = matrix(se[["phi"]]^2, 1, 1,
                               dimnames = list("phi", "phi")),
-                loglik = -atropos_nll(0, phi, 0, x, status), df = 1,
+                loglik = -atropos_nll(0, phi, 0, cens), df = 1,
                 convergence = 0L))
   }
 
-  starts <- start_grid(x, fixed, free)
+  starts <- start_grid(cens_center(cens), fixed, free)
   vals <- apply(starts, 1L, nll)
   ord <- order(vals)[seq_len(min(3L, nrow(starts)))]
   best <- NULL
@@ -247,7 +243,7 @@ fit_one <- function(x, status, fixed, control) {
     q <- est
     q[free] <- p
     v <- suppressWarnings(atropos_nll(q[["alpha"]], q[["phi"]], q[["omega"]],
-                                      x, status))
+                                      cens))
     if (is.finite(v)) v else 1e300
   }
   vc <- tryCatch({
@@ -299,9 +295,7 @@ print.atropos_fit <- function(x, digits = max(3L, getOption("digits") - 3L),
                               ...) {
   cat("Atropos maximum likelihood fit\n")
   cat("Model:", x$model, "\n")
-  cat("Observations:", x$n)
-  if (x$events < x$n) cat(" (", x$n - x$events, " censored)", sep = "")
-  cat("\n\n")
+  cat("Observations: ", x$n, cens_describe(x$data), "\n\n", sep = "")
   tab <- cbind(Estimate = x$estimate, `Std. Error` = x$se)
   print(tab, digits = digits, na.print = "")
   cat("\nLog-likelihood: ", format(x$loglik, digits = digits + 3L),

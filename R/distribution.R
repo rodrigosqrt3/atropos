@@ -297,6 +297,15 @@ log_surv <- function(x, alpha, phi, omega) {
   if (length(cf)) {
     out[cf] <- log_surv_closed(x[cf], alpha[cf], phi[cf], omega[cf])
   }
+  fr <- which(!gam & alpha == 0)
+  if (length(fr)) {
+    out[fr] <- log_surv_frullani(x[fr], phi[fr], omega[fr])
+  }
+  fail <- which(!gam & is.na(out) & phi > 0)
+  if (length(fail)) {
+    out[fail] <- log_tail_gl(x[fail], alpha[fail], phi[fail], omega[fail],
+                             upper = TRUE)
+  }
   fail <- which(!gam & is.na(out))
   if (length(fail)) {
     lc <- log_cdf(x[fail], alpha[fail], phi[fail], omega[fail])
@@ -325,10 +334,99 @@ log_cdf <- function(x, alpha, phi, omega) {
   if (length(cf)) {
     out[cf] <- log_cdf_closed(x[cf], alpha[cf], phi[cf], omega[cf])
   }
+  fr <- which(!gam & alpha == 0)
+  if (length(fr)) {
+    out[fr] <- log_cdf_frullani(x[fr], phi[fr], omega[fr])
+  }
+  fail <- which(!gam & is.na(out) & phi > 0)
+  if (length(fail)) {
+    out[fail] <- log_tail_gl(x[fail], alpha[fail], phi[fail], omega[fail],
+                             upper = FALSE)
+  }
   for (i in which(!gam & is.na(out))) {
     out[i] <- log_cdf_mixture(x[i], alpha[i], phi[i], omega[i])
   }
   out
+}
+
+#' Frullani exponential (alpha = 0, phi > 0, omega > 0): closed forms
+#'
+#' Baker (2014, Section 3) gives P(X > x) = {E1(phi x) - E1(b x)} / log(b / phi),
+#' b = phi + omega. Since E1(z) = -gamma - log z + Ein(z),
+#' P(X <= x) = {Ein(b x) - Ein(phi x)} / log(b / phi). For b x <= 2 the
+#' distribution function is summed term by term; otherwise the survival
+#' function is taken from E1, and NA is returned where the difference of the
+#' two E1 values loses more than about four digits (omega x small), so that
+#' the caller integrates instead.
+#' @noRd
+log_cdf_frullani <- function(x, phi, omega) {
+  r <- recycle(x, phi, omega)
+  x <- r[[1L]]
+  phi <- r[[2L]]
+  omega <- r[[3L]]
+  out <- rep(NA_real_, length(x))
+  lL <- log(log1p(omega / phi))
+  small <- (phi + omega) * x <= 2
+  out[small] <- log(ein_diff(x[small], phi[small], omega[small])) - lL[small]
+  big <- which(!small)
+  if (length(big)) {
+    ls <- log_surv_frullani(x[big], phi[big], omega[big])
+    out[big] <- log1mexp(-ls)
+  }
+  out
+}
+
+log_surv_frullani <- function(x, phi, omega) {
+  r <- recycle(x, phi, omega)
+  x <- r[[1L]]
+  phi <- r[[2L]]
+  omega <- r[[3L]]
+  out <- rep(NA_real_, length(x))
+  lL <- log(log1p(omega / phi))
+  small <- (phi + omega) * x <= 2
+  if (any(small)) {
+    lf <- log(ein_diff(x[small], phi[small], omega[small])) - lL[small]
+    out[small] <- log1mexp(-lf)
+  }
+  big <- which(!small)
+  if (length(big)) {
+    e1p <- log_e1(phi[big] * x[big])
+    e1b <- log_e1((phi[big] + omega[big]) * x[big])
+    d <- e1p - e1b
+    ok <- d > 1e-3
+    v <- e1p + log1mexp(pmax(d, 1e-300)) - lL[big]
+    v[!ok] <- NA_real_
+    out[big] <- v
+  }
+  out
+}
+
+#' Either tail by Gauss-Legendre quadrature of the mixture representation
+#'
+#' With v = log T, T^alpha is uniform on (phi^alpha, b^alpha), so v has
+#' density alpha exp(alpha v) / D on (log phi, log b) (1 / log(b / phi) when
+#' alpha = 0), and P(X > x) = E Q(1 - alpha, exp(v) x), P(X <= x) =
+#' E P(1 - alpha, exp(v) x). Two rules (48 and 96 nodes) are compared on the
+#' log scale; NA is returned where they differ by more than 1e-10, so that the
+#' caller falls back to adaptive integration. Needs phi > 0.
+#' @noRd
+log_tail_gl <- function(x, alpha, phi, omega, upper) {
+  r <- recycle(x, alpha, phi, omega)
+  x <- r[[1L]]; alpha <- r[[2L]]; phi <- r[[3L]]; omega <- r[[4L]]
+  lo <- log(phi)
+  width <- log1p(omega / phi)
+  k <- 1 - alpha
+  lw <- ifelse(alpha > 0, log(alpha) - log_mass(pmax(alpha, 1e-300), phi, omega),
+               -log(log1p(omega / phi)))
+  lf <- function(v) {
+    q <- stats::pgamma(exp(v) * x, k, lower.tail = !upper, log.p = TRUE)
+    q + alpha * v + lw
+  }
+  a <- log_gl(lf, lo, width, 48L)
+  b <- log_gl(lf, lo, width, 96L)
+  # a log probability cannot exceed 0; rounding near 1 may push it above
+  ifelse(is.finite(a) & is.finite(b) & abs(a - b) < 1e-10, pmin(b, 0),
+         NA_real_)
 }
 
 #' log D, with D = omega^alpha when phi = 0

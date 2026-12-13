@@ -13,6 +13,9 @@ Description: Density, distribution function, quantile function, hazard and
     distribution and the Frullani exponential distribution of Baker (2014)
     <doi:10.48550/arXiv.1408.3490> as limiting cases.
 License: GPL (>= 3)
+Depends:
+    R (>= 3.5)
+LazyData: true
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:

@@ -22,12 +22,18 @@ Residuals of an Atropos regression
 }
 \details{
 Cox-Snell residuals are \eqn{r_i = -\log \hat S(y_i)}; if the model holds
-they behave like a censored sample from the standard exponential
-distribution. Quantile residuals (Dunn and Smyth, 1996) are
-\eqn{\Phi^{-1}(\hat F(y_i))} for observed values; for a censored value
-\eqn{\hat F(y_i)} is replaced by a uniform draw on
-\eqn{(\hat F(y_i), 1)}, so they are random when there is censoring (set a
-seed for reproducibility). If the model holds they are close to a
+they behave like a right-censored sample from the standard exponential
+distribution. They are defined for exact and right-censored values only.
+
+Quantile residuals (Dunn and Smyth, 1996) are
+\eqn{\Phi^{-1}(\hat F(y_i))} for exact values. For a censored value,
+known to lie in an interval \eqn{(l_i, u_i]} (with \eqn{u_i = \infty}
+for right censoring and \eqn{l_i = 0} for left censoring), the residual
+is \eqn{\Phi^{-1}(U_i)} with \eqn{U_i} uniform on
+\eqn{(\hat F(l_i), \hat F(u_i)]}. This is the randomisation Dunn and
+Smyth (1996, Section 3) use for discrete responses, applied to the
+probability interval of the censored value. The residuals are then random
+(set a seed for reproducibility). If the model holds they are close to a
 standard normal sample.
 }
 \references{

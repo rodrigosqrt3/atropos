@@ -224,3 +224,50 @@ test_that("censored log-likelihoods reproduce Table 1 of Baker (2014)", {
   expect_equal(exp(fit$par[1]), 0.0359083, tolerance = 1e-3)
   expect_equal(sum(exp(fit$par)), 0.108615, tolerance = 1e-3)
 })
+
+test_that("E1 and the Frullani closed forms are accurate", {
+  z <- c(1e-10, 1e-3, 0.3, 1, 1.001, 2, 10, 50, 300)
+  ref <- vapply(z, function(zz) {
+    # E1(z) = int_0^Inf exp(-z exp(u)) du
+    log(stats::integrate(function(u) exp(-zz * expm1(u)), 0, Inf,
+                         rel.tol = 1e-12, subdivisions = 2000L)$value) - zz
+  }, numeric(1))
+  expect_equal(log_e1(z), ref, tolerance = 1e-13)
+  x <- c(1e-6, 0.01, 0.5, 1, 3, 10, 50, 200)
+  for (p in list(c(1, 4), c(0.02, 0.5), c(1, 1e-2), c(1e-3, 10))) {
+    s_ref <- vapply(x, function(xx) log_surv_integral(xx, 0, p[1], p[2]),
+                    numeric(1))
+    f_ref <- vapply(x, function(xx) log_cdf_mixture(xx, 0, p[1], p[2]),
+                    numeric(1))
+    expect_equal(log_surv_frullani(x, p[1], p[2]), s_ref, tolerance = 1e-12)
+    expect_equal(log_cdf_frullani(x, p[1], p[2]), f_ref, tolerance = 1e-12)
+  }
+  # a tiny relative width leaves the closed form to integration
+  expect_true(is.na(log_surv_frullani(50, 1, 1e-8)))
+  expect_equal(patropos(50, 0, 1, 1e-8, lower.tail = FALSE, log.p = TRUE),
+               log_surv_integral(50, 0, 1, 1e-8), tolerance = 1e-10)
+})
+
+test_that("the Gauss-Legendre mixture rule matches adaptive integration", {
+  x <- c(1e-8, 1e-3, 0.1, 1, 5, 20, 100)
+  for (p in list(c(1.5e-6, 1e-6, 0.66), c(0.4, 1, 3), c(1e-3, 1, 1e-4),
+                 c(0.9, 0.02, 1e-4), c(0, 1, 4))) {
+    s <- log_tail_gl(x, p[1], p[2], p[3], upper = TRUE)
+    f <- log_tail_gl(x, p[1], p[2], p[3], upper = FALSE)
+    s_ref <- vapply(x, function(xx) log_surv_integral(xx, p[1], p[2], p[3]),
+                    numeric(1))
+    f_ref <- vapply(x, function(xx) log_cdf_mixture(xx, p[1], p[2], p[3]),
+                    numeric(1))
+    ok <- !is.na(s)
+    expect_equal(s[ok], s_ref[ok], tolerance = 1e-11)
+    expect_equal(f[!is.na(f)], f_ref[!is.na(f)], tolerance = 1e-11)
+  }
+  # the rule declines far tails, which then use adaptive integration
+  expect_true(is.na(log_tail_gl(1000, 0.4, 1, 3, upper = TRUE)))
+  # near the Gamma limit the two tails add to one
+  q <- qatropos(0.5, 0.3, 1, 1e-7)
+  expect_equal(exp(log_tail_gl(q, 0.3, 1, 1e-7, TRUE)) +
+                 exp(log_tail_gl(q, 0.3, 1, 1e-7, FALSE)), 1, tolerance = 1e-14)
+  expect_equal(nrow(gauss_legendre(5)$x |> as.matrix()), 5L)
+  expect_equal(sum(gl_nodes(48L)$w), 2)
+})

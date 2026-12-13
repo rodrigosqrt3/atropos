@@ -13,10 +13,13 @@ atropos_fit(
 )
 }
 \arguments{
-\item{x}{positive numeric vector of observations (times).}
+\item{x}{positive numeric vector of observations (times), or a
+\code{\link[survival:Surv]{survival::Surv()}} object of type \code{"right"}, \code{"left"}, \code{"interval"} or
+\code{"interval2"}.}
 
-\item{status}{optional vector of event indicators, 1 for an observed value
-and 0 for a right-censored one; by default all values are observed.}
+\item{status}{optional vector of event indicators for a numeric \code{x}, 1
+for an observed value and 0 for a right-censored one; by default all
+values are observed.}
 
 \item{fixed}{optional named list of parameter values to hold fixed, with
 names among \code{alpha}, \code{phi} and \code{omega}.}
@@ -39,24 +42,31 @@ An object of class \code{"atropos_fit"}, a list with elements
 \code{"exponential"};}
 \item{\code{models}}{data frame with the log-likelihood, number of free
 parameters and AIC of each model fitted;}
-\item{\code{n}, \code{events}}{number of observations and of observed values;}
+\item{\code{n}, \code{events}}{number of observations and of exact values;}
 \item{\code{convergence}}{the \code{\link[stats:optim]{stats::optim()}} code of the returned fit;}
-\item{\code{x}, \code{status}, \code{call}}{the data and the call.}
+\item{\code{data}}{the data as a data frame with columns \code{time1}, \code{time2}
+and \code{code} (1 exact, 0 right, 2 left, 3 interval censored, as in
+\code{\link[survival:Surv]{survival::Surv()}});}
+\item{\code{call}}{the call.}
 }
 Methods exist for \code{\link[=coef]{coef()}}, \code{\link[=vcov]{vcov()}}, \code{\link[=logLik]{logLik()}}, \code{\link[=nobs]{nobs()}} and
 \code{\link[=print]{print()}}, so \code{\link[=AIC]{AIC()}} and \code{\link[=BIC]{BIC()}} work.
 }
 \description{
-Fits the Atropos distribution to positive data, possibly right censored,
-by maximum likelihood. The two boundary models of the family, the Gamma
+Fits the Atropos distribution to positive data, possibly censored (right,
+left or interval censoring), by maximum likelihood. The two boundary models of the family, the Gamma
 distribution (\code{omega = 0}) and the Frullani exponential distribution
 (\code{alpha = 0}), and their common corner, the exponential distribution, are
 fitted as well, and the fit with the largest likelihood is returned.
 }
 \details{
-The log-likelihood is
-\deqn{\ell = \sum_{i} \{\delta_i \log f(x_i) + (1 - \delta_i) \log S(x_i)\},}
-where \eqn{\delta_i} is \code{status} and \eqn{S} the survival function. It is
+The log-likelihood adds \eqn{\log f(x_i)} for an exact value,
+\eqn{\log S(x_i)} for a right-censored one, \eqn{\log F(x_i)} for a
+left-censored one and \eqn{\log\{F(u_i) - F(l_i)\}} for a value known
+only to lie in \eqn{(l_i, u_i]}, where \eqn{F} is the distribution
+function and \eqn{S = 1 - F}. Censored data are given as a
+\code{\link[survival:Surv]{survival::Surv()}} object; interval censoring with \eqn{l_i = 0} is
+allowed, for values known only to be below \eqn{u_i}. It is
 maximised with \code{\link[stats:optim]{stats::optim()}} over \eqn{\mathrm{logit}(\alpha)},
 \eqn{\log \phi} and \eqn{\log \omega}, starting from a grid of values of
 \eqn{\alpha} and \eqn{\omega / \phi} with \code{phi} chosen to match the
@@ -87,6 +97,12 @@ atropos_fit(pmin(x, 2), status)
 
 # the Frullani exponential distribution only
 atropos_fit(x, fixed = list(alpha = 0))
+
+# interval-censored data: values known only up to the unit interval
+if (requireNamespace("survival", quietly = TRUE)) {
+  y <- survival::Surv(floor(x), floor(x) + 1, type = "interval2")
+  atropos_fit(y)
+}
 }
 \references{
 Baker, R. (2014). Properties and applications of some distributions

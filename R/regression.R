@@ -3,7 +3,8 @@
 #' Fits an Atropos regression model in which the mean of the response
 #' depends on covariates through a link function, while the shape parameters
 #' `alpha` and \eqn{\psi = \omega / \phi} are common to all observations. The
-#' response may be right censored, given as [survival::Surv()].
+#' response may be censored (right, left or interval censoring), given as a
+#' [survival::Surv()] object.
 #'
 #' @details
 #' Since `phi` is a rate, the mean of the Atropos distribution is
@@ -26,7 +27,8 @@
 #' huge or missing, while the regression coefficients stay well estimated.
 #'
 #' @param formula a model formula. The response is a positive numeric vector
-#'   or a right-censored [survival::Surv()] object.
+#'   or a [survival::Surv()] object of type `"right"`, `"left"`, `"interval"`
+#'   or `"interval2"` (see [atropos_fit()] for the likelihood).
 #' @param data an optional data frame with the variables in `formula`.
 #' @param subset an optional vector selecting the observations to use.
 #' @param na.action a function for missing values, as in [stats::lm()].
@@ -47,7 +49,8 @@
 #'       [atropos_fit()];}
 #'     \item{`fitted.values`, `linear.predictors`}{the means \eqn{\mu_i} and
 #'       \eqn{x_i^\top \beta};}
-#'     \item{`y`, `status`, `n`, `events`}{the response and its censoring;}
+#'     \item{`data`, `n`, `events`}{the response as in [atropos_fit()], the
+#'       number of observations and of exact values;}
 #'     \item{`link`, `terms`, `xlevels`, `contrasts`, `call`}{model
 #'       information.}
 #'   }
@@ -83,24 +86,22 @@ atropos_reg <- function(formula, data, subset, na.action, link = "log",
   mf[[1L]] <- quote(stats::model.frame)
   mf <- eval(mf, parent.frame())
   mt <- attr(mf, "terms")
-  resp <- reg_response(stats::model.response(mf))
+  cens <- reg_response(stats::model.response(mf))
   X <- stats::model.matrix(mt, mf)
   if (ncol(X) == 0L) {
     stop("the model needs at least one regression coefficient", call. = FALSE)
   }
   lk <- reg_link(link)
   fixed <- check_reg_fixed(fixed)
-  y <- resp$time
-  status <- resp$status
-  if (sum(status) < 2) {
+  if (sum(cens$code != 0L) < 2) {
     stop("at least two uncensored observations are needed", call. = FALSE)
   }
 
-  fits <- list(atropos = reg_one(y, status, X, lk, fixed, control))
+  fits <- list(atropos = reg_one(cens, X, lk, fixed, control))
   if (boundaries && is.null(fixed$alpha) && is.null(fixed$psi)) {
-    fits$gamma <- reg_one(y, status, X, lk, list(psi = 0), control)
-    fits$frullani <- reg_one(y, status, X, lk, list(alpha = 0), control)
-    fits$exponential <- reg_one(y, status, X, lk, list(alpha = 0, psi = 0),
+    fits$gamma <- reg_one(cens, X, lk, list(psi = 0), control)
+    fits$frullani <- reg_one(cens, X, lk, list(alpha = 0), control)
+    fits$exponential <- reg_one(cens, X, lk, list(alpha = 0, psi = 0),
                                 control)
   }
   ll <- vapply(fits, `[[`, numeric(1), "loglik")
@@ -114,10 +115,9 @@ atropos_reg <- function(formula, data, subset, na.action, link = "log",
   out$model <- if (a0 && p0) "exponential" else if (p0) "gamma"
                else if (a0) "frullani" else "atropos"
   out$models <- models
-  out$y <- y
-  out$status <- status
-  out$n <- length(y)
-  out$events <- sum(status)
+  out$data <- cens
+  out$n <- nrow(cens)
+  out$events <- sum(cens$code == 1L)
   out$link <- lk$name
   out$terms <- mt
   out$xlevels <- stats::.getXlevels(mt, mf)
@@ -130,24 +130,17 @@ atropos_reg <- function(formula, data, subset, na.action, link = "log",
 
 reg_response <- function(y) {
   if (inherits(y, "Surv")) {
-    if (attr(y, "type") != "right") {
-      stop("only right-censored Surv() responses are supported", call. = FALSE)
-    }
-    time <- as.numeric(y[, 1L])
-    status <- as.numeric(y[, 2L])
-  } else {
-    if (!is.numeric(y) || !is.null(dim(y))) {
-      stop("the response must be a numeric vector or a Surv() object",
-           call. = FALSE)
-    }
-    time <- as.numeric(y)
-    status <- rep(1, length(time))
+    return(cens_from_surv(y))
   }
-  if (any(!is.finite(time)) || any(time <= 0)) {
+  if (!is.numeric(y) || !is.null(dim(y))) {
+    stop("the response must be a numeric vector or a Surv() object",
+         call. = FALSE)
+  }
+  if (any(!is.finite(y)) || any(y <= 0)) {
     stop("the response must be positive and finite; for data with zeros, ",
          "consider a two-part model", call. = FALSE)
   }
-  list(time = time, status = status)
+  cens_new(y, NA_real_, 1L)
 }
 
 reg_link <- function(link) {
@@ -193,7 +186,7 @@ reg_shape <- function(theta, fixed) {
 }
 
 # Negative log-likelihood at (beta, alpha, psi) on the natural scale.
-reg_nll <- function(beta, alpha, psi, y, status, X, lk) {
+reg_nll <- function(beta, alpha, psi, cens, X, lk) {
   if (!is.finite(alpha) || alpha < 0 || alpha >= 1 || !is.finite(psi) ||
       psi < 0) {
     return(Inf)
@@ -207,10 +200,10 @@ reg_nll <- function(beta, alpha, psi, y, status, X, lk) {
   if (!all(valid_par(alpha, phi, psi * phi))) {
     return(Inf)
   }
-  atropos_nll(alpha, phi, psi * phi, y, status)
+  atropos_nll(alpha, phi, psi * phi, cens)
 }
 
-reg_one <- function(y, status, X, lk, fixed, control) {
+reg_one <- function(cens, X, lk, fixed, control) {
   p <- ncol(X)
   free_shape <- setdiff(c("alpha", "psi"), names(fixed))
   nll <- function(th) {
@@ -218,14 +211,14 @@ reg_one <- function(y, status, X, lk, fixed, control) {
     sh <- reg_shape(th[-seq_len(p)], fixed)
     # the optimiser may visit extreme values, where numerical warnings are
     # expected and the value is replaced anyway
-    v <- suppressWarnings(reg_nll(beta, sh[["alpha"]], sh[["psi"]], y,
-                                  status, X, lk))
+    v <- suppressWarnings(reg_nll(beta, sh[["alpha"]], sh[["psi"]], cens,
+                                  X, lk))
     if (is.finite(v)) v else 1e300
   }
 
   # Start: least squares on the link scale, the intercept shifted to match
   # the mean of the response.
-  b0 <- reg_start(y, X, lk)
+  b0 <- reg_start(cens_center(cens), X, lk)
   a_grid <- if (is.null(fixed$alpha)) c(0.2, 0.5, 0.8) else fixed$alpha
   s_grid <- if (is.null(fixed$psi)) c(0.5, 5, 50) else fixed$psi
   g <- expand.grid(alpha = a_grid, psi = s_grid)
@@ -255,8 +248,7 @@ reg_one <- function(y, status, X, lk, fixed, control) {
     b <- v[seq_len(p)]
     s <- sh
     s[free_shape] <- v[-seq_len(p)]
-    r <- suppressWarnings(reg_nll(b, s[["alpha"]], s[["psi"]], y, status,
-                                  X, lk))
+    r <- suppressWarnings(reg_nll(b, s[["alpha"]], s[["psi"]], cens, X, lk))
     if (is.finite(r)) r else 1e300
   }
   vc <- tryCatch({
@@ -301,9 +293,7 @@ print.atropos_reg <- function(x, digits = max(3L, getOption("digits") - 3L),
   cat("\nShape:\n")
   print(x$shape, digits = digits)
   cat("\nLog-likelihood: ", format(x$loglik, digits = digits + 3L),
-      " (df = ", x$df, "), n = ", x$n, sep = "")
-  if (x$events < x$n) cat(" (", x$n - x$events, " censored)", sep = "")
-  cat("\n")
+      " (df = ", x$df, "), n = ", x$n, cens_describe(x$data), "\n", sep = "")
   invisible(x)
 }
 
@@ -335,6 +325,7 @@ summary.atropos_reg <- function(object, ...) {
   out <- list(call = object$call, link = object$link, model = object$model,
               coefficients = tab, shape = shape, loglik = object$loglik,
               df = object$df, n = object$n, events = object$events,
+              data = object$data,
               models = object$models)
   class(out) <- "summary.atropos_reg"
   out
@@ -352,9 +343,7 @@ print.summary.atropos_reg <- function(x, digits = max(3L, getOption("digits") - 
   cat("\nShape:\n")
   print(x$shape, digits = digits, na.print = "")
   cat("\nLog-likelihood: ", format(x$loglik, digits = digits + 3L),
-      " (df = ", x$df, "), n = ", x$n, sep = "")
-  if (x$events < x$n) cat(" (", x$n - x$events, " censored)", sep = "")
-  cat("\n")
+      " (df = ", x$df, "), n = ", x$n, cens_describe(x$data), "\n", sep = "")
   if (nrow(x$models) > 1L) {
     cat("\nModels compared:\n")
     m <- x$models
@@ -482,12 +471,18 @@ reg_linkinv <- function(object) {
 #'
 #' @details
 #' Cox-Snell residuals are \eqn{r_i = -\log \hat S(y_i)}; if the model holds
-#' they behave like a censored sample from the standard exponential
-#' distribution. Quantile residuals (Dunn and Smyth, 1996) are
-#' \eqn{\Phi^{-1}(\hat F(y_i))} for observed values; for a censored value
-#' \eqn{\hat F(y_i)} is replaced by a uniform draw on
-#' \eqn{(\hat F(y_i), 1)}, so they are random when there is censoring (set a
-#' seed for reproducibility). If the model holds they are close to a
+#' they behave like a right-censored sample from the standard exponential
+#' distribution. They are defined for exact and right-censored values only.
+#'
+#' Quantile residuals (Dunn and Smyth, 1996) are
+#' \eqn{\Phi^{-1}(\hat F(y_i))} for exact values. For a censored value,
+#' known to lie in an interval \eqn{(l_i, u_i]} (with \eqn{u_i = \infty}
+#' for right censoring and \eqn{l_i = 0} for left censoring), the residual
+#' is \eqn{\Phi^{-1}(U_i)} with \eqn{U_i} uniform on
+#' \eqn{(\hat F(l_i), \hat F(u_i)]}. This is the randomisation Dunn and
+#' Smyth (1996, Section 3) use for discrete responses, applied to the
+#' probability interval of the censored value. The residuals are then random
+#' (set a seed for reproducibility). If the model holds they are close to a
 #' standard normal sample.
 #'
 #' @return A numeric vector, one residual per observation.
@@ -502,16 +497,23 @@ residuals.atropos_reg <- function(object, type = c("quantile", "coxsnell"),
                                   ...) {
   type <- match.arg(type)
   pr <- reg_par(object, object$fitted.values)
-  y <- object$y
-  ls <- patropos(y, pr$alpha, pr$phi, pr$omega, lower.tail = FALSE,
-                 log.p = TRUE)
+  d <- object$data
   if (type == "coxsnell") {
-    return(-ls)
+    if (any(d$code %in% c(2L, 3L))) {
+      stop("Cox-Snell residuals need exact or right-censored values",
+           call. = FALSE)
+    }
+    return(-patropos(d$time1, pr$alpha, pr$phi, pr$omega, lower.tail = FALSE,
+                     log.p = TRUE))
   }
-  u <- patropos(y, pr$alpha, pr$phi, pr$omega)
-  cens <- object$status == 0
+  lo <- ifelse(d$code == 2L, 0, d$time1)
+  hi <- ifelse(d$code == 0L, Inf, ifelse(d$code == 3L, d$time2, d$time1))
+  u <- patropos(d$time1, pr$alpha, pr$phi, pr$omega)
+  cens <- d$code != 1L
   if (any(cens)) {
-    u[cens] <- stats::runif(sum(cens), u[cens], 1)
+    a <- patropos(lo[cens], pr$alpha, pr$phi[cens], pr$omega[cens])
+    b <- patropos(hi[cens], pr$alpha, pr$phi[cens], pr$omega[cens])
+    u[cens] <- stats::runif(sum(cens), a, b)
   }
   stats::qnorm(u)
 }

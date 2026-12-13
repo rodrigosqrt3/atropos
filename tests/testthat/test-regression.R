@@ -199,8 +199,8 @@ test_that("bad input is rejected", {
   skip_if_not_installed("survival")
   d$s <- c(1, rep(0, 49))
   expect_error(atropos_reg(survival::Surv(y, s) ~ z, data = d), "two uncensored")
-  expect_error(atropos_reg(survival::Surv(y, y + 1, type = "interval2") ~ z,
-                           data = d), "right-censored")
+  expect_error(atropos_reg(survival::Surv(y, y + 1, s) ~ z, data = d),
+               "not supported")
 })
 
 test_that("a link-scale start with negative means falls back to a constant", {
@@ -210,4 +210,27 @@ test_that("a link-scale start with negative means falls back to a constant", {
   expect_equal(b, c(mean(y), 0), ignore_attr = TRUE)
   fit <- atropos_reg(y ~ z, link = "identity")
   expect_true(all(fitted(fit) > 0))
+})
+
+test_that("interval-censored responses give the censored likelihood", {
+  skip_if_not_installed("survival")
+  d <- sim_reg(400, c(0.2, 0.5), alpha = 0.4, psi = 4, seed = 213)
+  d$lo <- floor(d$y * 2) / 2
+  d$hi <- d$lo + 0.5
+  fit <- atropos_reg(survival::Surv(lo, hi, type = "interval2") ~ z, data = d)
+  expect_equal(fit$events, 0L)
+  pr <- reg_par(fit, fitted(fit))
+  ll <- sum(log(patropos(d$hi, pr$alpha, pr$phi, pr$omega) -
+                  patropos(d$lo, pr$alpha, pr$phi, pr$omega)))
+  expect_equal(fit$loglik, ll, tolerance = 1e-8)
+  # close to the fit on the exact values
+  exact <- atropos_reg(y ~ z, data = d)
+  expect_equal(coef(fit), coef(exact), tolerance = 0.1)
+  expect_output(print(fit), "400 interval-censored")
+  expect_error(residuals(fit, type = "coxsnell"), "exact or right")
+  set.seed(1)
+  r <- residuals(fit)
+  a <- stats::qnorm(patropos(d$lo, pr$alpha, pr$phi, pr$omega))
+  b <- stats::qnorm(patropos(d$hi, pr$alpha, pr$phi, pr$omega))
+  expect_true(all(r >= a & r <= b))
 })

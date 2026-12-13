@@ -17,7 +17,8 @@ atropos_reg(
 }
 \arguments{
 \item{formula}{a model formula. The response is a positive numeric vector
-or a right-censored \code{\link[survival:Surv]{survival::Surv()}} object.}
+or a \code{\link[survival:Surv]{survival::Surv()}} object of type \code{"right"}, \code{"left"}, \code{"interval"}
+or \code{"interval2"} (see \code{\link[=atropos_fit]{atropos_fit()}} for the likelihood).}
 
 \item{data}{an optional data frame with the variables in \code{formula}.}
 
@@ -46,7 +47,8 @@ An object of class \code{"atropos_reg"}, a list with elements
 \code{\link[=atropos_fit]{atropos_fit()}};}
 \item{\code{fitted.values}, \code{linear.predictors}}{the means \eqn{\mu_i} and
 \eqn{x_i^\top \beta};}
-\item{\code{y}, \code{status}, \code{n}, \code{events}}{the response and its censoring;}
+\item{\code{data}, \code{n}, \code{events}}{the response as in \code{\link[=atropos_fit]{atropos_fit()}}, the
+number of observations and of exact values;}
 \item{\code{link}, \code{terms}, \code{xlevels}, \code{contrasts}, \code{call}}{model
 information.}
 }
@@ -58,7 +60,8 @@ Methods exist for \code{\link[=print]{print()}}, \code{\link[=summary]{summary()
 Fits an Atropos regression model in which the mean of the response
 depends on covariates through a link function, while the shape parameters
 \code{alpha} and \eqn{\psi = \omega / \phi} are common to all observations. The
-response may be right censored, given as \code{\link[survival:Surv]{survival::Surv()}}.
+response may be censored (right, left or interval censoring), given as a
+\code{\link[survival:Surv]{survival::Surv()}} object.
 }
 \details{
 Since \code{phi} is a rate, the mean of the Atropos distribution is
