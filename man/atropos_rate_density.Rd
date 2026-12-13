@@ -14,6 +14,8 @@ atropos_rate_density(lambda, alpha, phi, omega, log = FALSE)
 \item{phi}{lower rate, non-negative.}
 
 \item{omega}{rate width, non-negative.}
+
+\item{log}{logical; if \code{TRUE}, the log density is returned.}
 }
 \value{
 The density of \eqn{\Lambda}; the arguments are recycled. Invalid

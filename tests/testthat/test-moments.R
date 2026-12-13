@@ -34,7 +34,7 @@ test_that("moments agree with numerical integration", {
                tolerance = 1e-8)
 })
 
-test_that("the mean and second moment have the closed forms of the draft", {
+test_that("the mean and second moment have their closed forms", {
   a <- 0.4; ph <- 1; om <- 3; b <- ph + om; d <- b^a - ph^a
   expect_equal(atropos_mean(a, ph, om), a * (ph^(a - 1) - b^(a - 1)) / d)
   expect_equal(atropos_moment(2, a, ph, om),

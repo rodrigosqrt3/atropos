@@ -35,6 +35,7 @@
 #' extinction rates produces a concave resultant curve".
 #'
 #' @param lambda vector of rates.
+#' @param log logical; if `TRUE`, the log density is returned.
 #' @inheritParams Atropos
 #'
 #' @return The density of \eqn{\Lambda}; the arguments are recycled. Invalid

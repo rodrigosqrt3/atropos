@@ -99,9 +99,11 @@ atropos_fit(pmin(x, 2), status)
 atropos_fit(x, fixed = list(alpha = 0))
 
 # interval-censored data: values known only up to the unit interval
+\donttest{
 if (requireNamespace("survival", quietly = TRUE)) {
   y <- survival::Surv(floor(x), floor(x) + 1, type = "interval2")
   atropos_fit(y)
+}
 }
 }
 \references{

@@ -16,7 +16,7 @@ test_that("the regression recovers the parameters of a large sample", {
   expect_equal(fit$convergence, 0L)
 })
 
-test_that("the mean parametrisation is the one of the draft, eq. (38)", {
+test_that("the mean parametrisation gives the requested mean", {
   m <- function(a, s) a * (1 - (1 + s)^(a - 1)) / ((1 + s)^a - 1)
   for (a in c(0.1, 0.4, 0.9)) for (s in c(0.2, 3, 50)) {
     expect_equal(atropos_mean(a, 1, s), m(a, s))

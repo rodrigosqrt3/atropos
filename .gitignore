@@ -5,4 +5,4 @@
 *.Rproj
 Rplots.pdf
 inst/doc
-research/**/*.pdf
+research/
