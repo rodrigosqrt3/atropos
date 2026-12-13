@@ -115,6 +115,10 @@ Ryzhik and turn it into a probability distribution. It was developed in a
 Survival Analysis course later that year, as a model for lifetimes with
 censoring, and from there into this package.
 
+I thank Prof. Guilherme Pumi for his help in developing the distribution and
+for proposing the exercise, which was great fun, and Prof. Silvana Schneider
+for her suggestions on adapting it to survival analysis.
+
 The derivation was independent, and only later did it turn out that the
 same law appears in the simulation of tempered stable
 Ornstein-Uhlenbeck processes, as the law of the jumps (Zhang 2011; Sabino
