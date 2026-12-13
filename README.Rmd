@@ -1,0 +1,132 @@
+---
+output: github_document
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>",
+                      fig.path = "man/figures/README-", dpi = 110)
+```
+
+# atropos
+
+[![R-CMD-check](https://github.com/rodrigosqrt3/atropos/actions/workflows/r.yml/badge.svg)](https://github.com/rodrigosqrt3/atropos/actions/workflows/r.yml) &nbsp; [![codecov](https://codecov.io/gh/rodrigosqrt3/atropos/branch/main/graph/badge.svg)](https://app.codecov.io/gh/rodrigosqrt3/atropos)
+
+The Atropos distribution for positive data: lifetimes, durations, waiting
+times, sizes.
+
+An Atropos variable is a Gamma variable whose rate is itself random. The
+same law is a mixture of exponential distributions, so it describes a
+population whose members each have a constant hazard but different ones:
+the population hazard decreases with time. The family has three parameters
+($\alpha$, $\varphi$, $\omega$) and contains the Gamma distribution
+($\omega = 0$), the Frullani exponential distribution of Baker (2014)
+($\alpha = 0$) and the exponential distribution ($\alpha = \omega = 0$).
+
+The package provides:
+
+* the four functions R has for every distribution, `datropos()`,
+  `patropos()`, `qatropos()` and `ratropos()`, plus the hazard
+  `hatropos()`;
+* moments, the Laplace transform and the distribution of the mixing rates;
+* `atropos_fit()`: maximum likelihood with right, left and interval
+  censoring, comparing the full model with its three boundary cases;
+* `atropos_reg()`: regression on the mean, with `predict()`, `residuals()`
+  and `simulate()` methods;
+* `dinosaur_genera`: the observed ranges of 1296 dinosaur genera.
+
+## Installation
+
+```r
+# install.packages("remotes")
+remotes::install_github("rodrigosqrt3/atropos")
+```
+
+## The distribution
+
+The functions work like `dgamma()` or `pweibull()`: vectorised, with
+`log`, `lower.tail` and `log.p` arguments. The parameters are given as
+($\alpha$, $\varphi$, $\omega$).
+
+```{r survival, fig.width = 7, fig.height = 3.6}
+library(atropos)
+
+# P(X > x) on a log scale: a straight line is the exponential distribution;
+# the other members of the family bend upwards (decreasing hazard)
+x <- seq(0, 6, length.out = 400)
+pars <- list(c(0, 1, 0), c(0, 1, 9), c(0.5, 1, 9), c(0.8, 0.5, 2))
+S <- sapply(pars, function(p) patropos(x, p[1], p[2], p[3], lower.tail = FALSE))
+matplot(x, S, type = "l", lty = 1:4, lwd = 2, col = 1, log = "y",
+        ylim = c(1e-3, 1), xlab = "x", ylab = "P(X > x)")
+legend("topright", bty = "n", lwd = 2, lty = 1:4,
+       c("exponential (0, 1, 0)", "Frullani (0, 1, 9)",
+         "Atropos (0.5, 1, 9)", "Atropos (0.8, 0.5, 2)"))
+
+set.seed(1)
+y <- ratropos(5, alpha = 0.5, phi = 1, omega = 9)
+y
+patropos(1, alpha = 0.5, phi = 1, omega = 9)
+qatropos(c(0.25, 0.5, 0.75), alpha = 0.5, phi = 1, omega = 9)
+atropos_mean(alpha = 0.5, phi = 1, omega = 9)
+```
+
+## Fitting
+
+`atropos_fit()` takes a vector of values, a vector with a censoring
+indicator, or a `survival::Surv()` object of any of the types right, left,
+interval and interval2.
+
+```{r fit}
+set.seed(2)
+x <- ratropos(500, alpha = 0.5, phi = 1, omega = 9)
+status <- as.numeric(x <= 0.3)     # values above 0.3 are right-censored
+fit <- atropos_fit(pmin(x, 0.3), status)
+fit
+```
+
+## Regression
+
+`atropos_reg()` models the mean with a link function and keeps the shape
+common to all observations.
+
+```{r reg}
+set.seed(3)
+d <- data.frame(z = runif(400))
+d$y <- ratropos(400, alpha = 0.5, phi = exp(-d$z), omega = 9 * exp(-d$z))
+reg <- atropos_reg(y ~ z, data = d)
+coef(reg)
+```
+
+Here the rate parameters are divided by $e^{z}$, so the mean is multiplied
+by $e^{z}$ and the coefficient of `z` is close to 1.
+
+## Example: dinosaur genera
+
+The vignette `vignette("dinosaurs", package = "atropos")` fits the
+distribution to the ranges of dinosaur genera, with the dating uncertainty
+as interval censoring and the end-Cretaceous extinction as right censoring,
+and uses it to test Van Valen's (1973) law of constant extinction.
+
+## Where the distribution comes from
+
+The same law appears in the simulation of tempered stable
+Ornstein-Uhlenbeck processes, as the law of the jumps (Zhang 2011; Sabino
+and Cufaro Petroni 2022), and its $\alpha = 0$ boundary is the Frullani
+exponential distribution of Baker (2014). The package adds what a
+statistical analysis needs: the distribution and quantile functions,
+moments, likelihood inference with censoring, and regression.
+
+## References
+
+Baker, R. (2014). Properties and applications of some distributions derived
+from Frullani's integral. arXiv:1408.3490.
+
+Sabino, P. and Cufaro Petroni, N. (2022). Fast simulation of tempered
+stable Ornstein-Uhlenbeck processes. *Computational Statistics*, 37,
+2517--2551.
+
+Van Valen, L. (1973). A new evolutionary law. *Evolutionary Theory*, 1,
+1--30.
+
+Zhang, S. (2011). Exact simulation of tempered stable Ornstein-Uhlenbeck
+processes. *Journal of Statistical Computation and Simulation*, 81(11),
+1533--1544.

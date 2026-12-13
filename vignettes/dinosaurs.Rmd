@@ -1,0 +1,201 @@
+---
+title: "How long did dinosaur genera last? Van Valen's law and the Atropos distribution"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How long did dinosaur genera last? Van Valen's law and the Atropos distribution}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6.5,
+                      fig.height = 4.2, dpi = 96)
+has_survival <- requireNamespace("survival", quietly = TRUE)
+knitr::opts_chunk$set(eval = has_survival)
+```
+
+## Van Valen's law
+
+Van Valen (1973) plotted, for many groups of fossil taxa, the proportion of
+taxa that lasted at least $t$ million years, on a logarithmic scale. The
+curves were close to straight lines. A straight line on that scale means an
+exponential distribution of durations, that is, a probability of extinction
+that does not depend on how long the taxon has already existed. This is
+Van Valen's "law of constant extinction", which led him to the Red Queen
+hypothesis.
+
+He also knew what a departure from the line would mean:
+
+> Any combination of subgroups with unequal constant extinction rates
+> produces a concave resultant curve. The amount of inequality can be
+> estimated by this concavity, but unfortunately any concavity manifests
+> itself most in the regions of greatest sampling error.
+
+The Atropos distribution is this "combination of subgroups" made precise.
+Its density is a mixture of exponential densities,
+$$
+f(x) = \int_\varphi^\infty \lambda e^{-\lambda x} \, w(\lambda)\, d\lambda,
+$$
+where each taxon has its own constant extinction rate $\lambda$ and $w$ is
+the distribution of rates among taxa (see `?atropos_rate_density`). The
+exponential distribution is the corner $\alpha = \omega = 0$ of the family,
+so Van Valen's law is a sub-model that can be tested, and when it fails,
+$w$ says how unequal the rates are.
+
+```{r packages}
+library(atropos)
+library(survival)
+```
+
+## The data
+
+`dinosaur_genera` has the observed stratigraphic ranges of 1296 non-avian
+dinosaur genera, built from the Paleobiology Database (see
+`?dinosaur_genera`). Two features of fossil data decide how a range enters
+the likelihood.
+
+* **Dating uncertainty.** Each occurrence is dated only to an interval of
+  geological time. The range of a genus is therefore known only to lie
+  between `lower` and `upper`: it is *interval-censored*.
+* **The end-Cretaceous extinction.** Genera last seen in the Maastrichtian
+  were killed by the mass extinction 66 million years ago, not by the
+  background process that Van Valen described (he also left mass
+  extinctions out). Their ranges are *right-censored* at 66 Ma: they would
+  have lasted at least until then.
+
+```{r surv}
+d <- dinosaur_genera
+d$y <- Surv(ifelse(d$kpg, pmax(0, d$fad_min - 66), d$lower),
+            ifelse(d$kpg, NA, d$upper), type = "interval2")
+table(censoring = ifelse(d$kpg, "right (K-Pg)", "interval"))
+```
+
+`atropos_fit()` accepts this `Surv()` object directly. It fits the full
+model and its three boundary cases (Gamma, Frullani exponential and
+exponential) and keeps the one with the highest likelihood.
+
+```{r fit-all}
+fit <- atropos_fit(d$y)
+fit
+```
+
+The exponential distribution, Van Valen's law, is far behind the others: its
+log-likelihood is about `r with(fit$models, round(max(loglik) - loglik[model == "exponential"]))` units
+lower. The estimated shape is close to the Gamma boundary, with $\alpha$
+near 1, which means a great deal of probability on very short ranges.
+
+## Where the departure comes from
+
+The nonparametric estimate of the survival curve for interval-censored data
+(Turnbull's estimator, computed by `survfit()` of the survival package) shows where the exponential
+fails. On the logarithmic scale of Van Valen, the exponential is a straight
+line.
+
+```{r curves}
+km <- survfit(d$y ~ 1)
+expo <- atropos_fit(d$y, fixed = list(alpha = 0, omega = 0))
+t <- seq(0.01, 40, length.out = 400)
+est <- coef(fit)
+plot(km, conf.int = FALSE, log = "y", xlim = c(0, 40), ylim = c(0.005, 1),
+     xlab = "Observed range (million years)",
+     ylab = "Proportion lasting at least t", mark.time = FALSE)
+lines(t, patropos(t, est[1], est[2], est[3], lower.tail = FALSE),
+      col = "firebrick", lwd = 2)
+lines(t, exp(-coef(expo)[["phi"]] * t), col = "steelblue", lwd = 2, lty = 2)
+legend("topright", c("Turnbull estimate", "Atropos fit (Gamma boundary)",
+                     "Exponential (Van Valen)"),
+       col = c("black", "firebrick", "steelblue"), lty = c(1, 1, 2),
+       lwd = c(1, 2, 2), bty = "n")
+```
+
+No straight line follows the estimate. The exponential fit is pulled in two
+directions: by a sharp drop at the start, and by a long tail of genera that
+lasted tens of millions of years. The Atropos fit follows both. At the start
+about
+`r round(100 * (1 - summary(km, times = 1)$surv))`% of the genera have a
+range shorter than one million years. This is exactly the region Van Valen
+warned about, and the reason is in the data:
+
+```{r singletons}
+table(occurrences = cut(d$n_occs, c(0, 1, 2, 4, 9, Inf),
+                        labels = c("1", "2", "3-4", "5-9", "10+")))
+```
+
+`r sum(d$n_occs == 1)` of the `r nrow(d)` genera are known from a single
+occurrence. Their observed range is zero; the interval only reflects the
+uncertainty in the age of that one horizon. A genus known from one
+occurrence may have lasted a long time and been sampled once. Van Valen
+described the effect: poor sampling shortens observed ranges, and rarer
+groups lose more.
+
+## Ranges with more than one occurrence
+
+A simple check is to repeat the fit with the genera that have at least two,
+and at least five, occurrences.
+
+```{r subsets}
+fit2 <- atropos_fit(d$y[d$n_occs >= 2])
+fit5 <- atropos_fit(d$y[d$n_occs >= 5])
+aic <- function(f) {
+  m <- f$models
+  setNames(round(m$AIC - min(m$AIC), 1), m$model)
+}
+rbind("all genera" = aic(fit), "2+ occurrences" = aic(fit2),
+      "5+ occurrences" = aic(fit5))
+```
+
+The table gives the difference in AIC to the best model (0 is best). With
+two or more occurrences the exponential is still clearly worse. With five or
+more it is the preferred model: among the best-sampled genera, the ranges
+are consistent with a constant extinction rate.
+
+Neither subset is a random sample of genera. Genera that lasted longer had
+more chances to be found, so selecting on the number of occurrences also
+selects on duration. The comparison shows how much of the evidence against
+Van Valen's law rests on poorly sampled genera, not that the law holds.
+
+## How unequal are the rates?
+
+For the genera with two or more occurrences the fit is in the interior of the
+family. `atropos_rate_density()` gives the implied distribution of
+extinction rates among genera.
+
+```{r rates}
+est2 <- coef(fit2)
+est2
+lambda <- seq(est2[["phi"]], 0.6, length.out = 500)[-1]
+plot(lambda, atropos_rate_density(lambda, est2[1], est2[2], est2[3]),
+     type = "l", lwd = 2, col = "firebrick", log = "y",
+     xlab = "Extinction rate (per million years)", ylab = "Density")
+abline(v = est2[["phi"]], lty = 3)
+```
+
+Every genus has a rate of at least $\varphi =$ `r signif(est2[["phi"]], 2)`
+per million years, so no genus has an expected duration longer than
+`r round(1 / est2[["phi"]])` million years. Above
+$\varphi + \omega =$ `r signif(sum(est2[2:3]), 2)` the density falls like a
+power of $\lambda$, and a minority of genera have very high rates, that is,
+very short expected durations.
+
+## Summary
+
+* With the dating uncertainty and the end-Cretaceous extinction taken into
+  account, the observed ranges of dinosaur genera do not follow an
+  exponential distribution: the hazard of extinction decreases with age.
+* The Atropos distribution describes this as a mixture of genera with
+  different constant rates, the explanation that Van Valen gave for concave
+  curves.
+* The departure comes from short ranges, mostly of genera known from one
+  occurrence. Among well-sampled genera Van Valen's law is not rejected.
+  Unequal extinction rates and unequal sampling produce the same pattern,
+  and these ranges alone cannot separate them.
+
+Covariates can be added with `atropos_reg()`, which models the mean range.
+For example, `atropos_reg(y ~ clade + origin, data = d)` compares the three
+major clades and the period of origin; it takes about half a minute and is
+not run here.
+
+## References
+
+Van Valen, L. (1973). A new evolutionary law. *Evolutionary Theory*, 1,
+1--30.

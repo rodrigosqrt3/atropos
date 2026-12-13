@@ -113,11 +113,15 @@ log_e1 <- function(z) {
   }
   big <- which(z > 1)
   if (length(big)) {
+    # modified Lentz evaluation of the continued fraction; values that have
+    # converged leave the active set (at most ~90 terms for z > 1)
     zb <- z[big]
     b <- zb + 1
     c <- rep(1e300, length(zb))
     d <- 1 / b
     h <- d
+    res <- numeric(length(zb))
+    act <- seq_along(zb)
     for (i in 1:500) {
       an <- -i * i
       b <- b + 2
@@ -125,9 +129,16 @@ log_e1 <- function(z) {
       c <- b + an / c
       del <- c * d
       h <- h * del
-      if (all(abs(del - 1) < 1e-16)) break
+      done <- abs(del - 1) < 1e-16
+      if (any(done)) {
+        res[act[done]] <- h[done]
+        act <- act[!done]
+        if (!length(act)) break
+        b <- b[!done]; c <- c[!done]; d <- d[!done]; h <- h[!done]
+      }
     }
-    out[big] <- log(h) - zb
+    res[act] <- h  # nocov (not reached: the fraction converges for z > 1)
+    out[big] <- log(res) - zb
   }
   out
 }
