@@ -17,6 +17,12 @@ The package follows the conventions of the distributions in \pkg{stats}:
 \code{\link[=datropos]{datropos()}}, \code{\link[=patropos]{patropos()}}, \code{\link[=qatropos]{qatropos()}} and \code{\link[=ratropos]{ratropos()}}, plus the hazard
 \code{\link[=hatropos]{hatropos()}}. Moments are given by \code{\link[=atropos_moment]{atropos_moment()}} and
 \code{\link[=atropos_mean]{atropos_mean()}}, and the Laplace transform by \code{\link[=atropos_laplace]{atropos_laplace()}}.
+
+\code{\link[=atropos_fit]{atropos_fit()}} fits the distribution by maximum likelihood, with right
+censoring, and compares it with its boundary models, the Gamma and the
+Frullani exponential distributions. \code{\link[=atropos_reg]{atropos_reg()}} fits a regression for
+the mean, with the usual methods (\code{\link[=summary]{summary()}}, \code{\link[=predict]{predict()}},
+\code{\link[=residuals]{residuals()}}, \code{\link[=simulate]{simulate()}}).
 }
 \author{
 \strong{Maintainer}: Rodrigo Fonseca Villa \email{rodrigo03.villa@gmail.com} (\href{https://orcid.org/0009-0005-2938-2270}{ORCID})

@@ -128,6 +128,10 @@ test_that("qatropos inverts patropos in both tails and on the log scale", {
                qatropos(0.3, 0.4, 1, 3))
   expect_equal(qatropos(c(0, 1), 0.4, 1, 3), c(0, Inf))
   expect_equal(qatropos(1e-300, 0.9, 1, 0.01), 0)   # below the double range
+  expect_equal(qatropos(-800, 0.99, 1, 1, log.p = TRUE), 0)
+  # above the double range: a power tail with a small alpha
+  expect_equal(qatropos(-800, 0.01, 0, 1, lower.tail = FALSE, log.p = TRUE),
+               Inf)
 })
 
 test_that("ratropos draws from the distribution", {
@@ -157,6 +161,8 @@ test_that("the density and the hazard decrease, and the hazard tends to phi", {
     expect_equal(hatropos(Inf, p[1], p[2], p[3]), p[2])
   }
   expect_equal(hatropos(300, 0.4, 1, 3), 1, tolerance = 0.01)
+  expect_equal(hatropos(c(0.5, 2), 0.4, 1, 3, log = TRUE),
+               log(hatropos(c(0.5, 2), 0.4, 1, 3)))
 })
 
 test_that("tail asymptotics of the density", {

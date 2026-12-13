@@ -11,5 +11,12 @@
 #' [hatropos()]. Moments are given by [atropos_moment()] and
 #' [atropos_mean()], and the Laplace transform by [atropos_laplace()].
 #'
+#' [atropos_fit()] fits the distribution by maximum likelihood, with right
+#' censoring, and compares it with its boundary models, the Gamma and the
+#' Frullani exponential distributions. [atropos_reg()] fits a regression for
+#' the mean, with the usual methods ([summary()], [predict()],
+#' [residuals()], [simulate()]).
+#'
 #' @keywords internal
+#' @importFrom stats coef vcov logLik nobs
 "_PACKAGE"

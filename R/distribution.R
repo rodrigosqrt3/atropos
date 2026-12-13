@@ -419,10 +419,12 @@ log_cdf_mixture <- function(x, alpha, phi, omega) {
   g <- function(u) stats::pgamma(latent_rate(u, alpha, phi, omega) * x, k)
   v <- stats::integrate(g, 0, 1, rel.tol = 1e-12, abs.tol = 0,
                         subdivisions = 2000L, stop.on.error = FALSE)
+  # nocov start: integrate() has not failed on any tested input
   if (v$message != "OK") {
     warning("numerical integration of the distribution function: ",
             v$message, call. = FALSE)
   }
+  # nocov end
   log(v$value)
 }
 
@@ -451,10 +453,12 @@ log_surv_integral <- function(x, alpha, phi, omega) {
   for (pc in pieces) {
     v <- stats::integrate(pc$f, pc$lo, pc$hi, rel.tol = 1e-12, abs.tol = 0,
                           subdivisions = 2000L, stop.on.error = FALSE)
+    # nocov start: integrate() has not failed on any tested input
     if (v$message != "OK") {
       warning("numerical integration of the survival function: ",
               v$message, call. = FALSE)
     }
+    # nocov end
     total <- total + v$value
   }
   log_const(alpha, phi, omega) - px - alpha * log(x) + log(total)
@@ -505,6 +509,6 @@ q_one <- function(lp, lq, alpha, phi, omega) {
     y_lo <- y_lo - 2
     if (y_lo < y_min) return(0)
   }
-  if (y_hi - y_lo < 1e-14) return(exp(y_lo))
+  if (y_hi - y_lo < 1e-14) return(exp(y_lo)) # nocov
   exp(stats::uniroot(f, c(y_lo, y_hi), tol = 1e-13)$root)
 }
