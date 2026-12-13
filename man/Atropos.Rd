@@ -71,6 +71,13 @@ a slash-type mixture of a Gamma parent whose shape, \eqn{1 - \alpha}, is
 tied to the power \eqn{\alpha} of the mixing law; the tie is what makes the
 density elementary.
 
+For \eqn{0 < \alpha < 1} and \eqn{\phi, \omega > 0} the distribution is
+the jump law of the exact transition of a tempered stable
+Ornstein-Uhlenbeck process, called DTS by Zhang (2011); Sabino and
+Cufaro Petroni (2022, Remark 1) give the mixture above and the sampler that
+\code{ratropos()} uses. Its \code{alpha = 0} boundary is the jump law of the
+Gamma-Ornstein-Uhlenbeck process (Sabino and Cufaro Petroni, 2020).
+
 Near zero, \eqn{P(X \le x) \sim \alpha \omega x^{1 - \alpha} /
 \{\Gamma(2 - \alpha) D\}}, so when \code{alpha} is close to 1 a visible part
 of the mass lies below the smallest positive double (about 0.08\% when
@@ -131,6 +138,18 @@ datropos(2, alpha = 0, phi = 1, omega = 3)
 Baker, R. (2014). Properties and applications of some distributions
 derived from Frullani's integral. arXiv:1408.3490.
 \doi{10.48550/arXiv.1408.3490}
+
+Sabino, P. and Cufaro Petroni, N. (2020). Gamma-related Ornstein-Uhlenbeck
+processes and their simulation. \emph{Journal of Statistical Computation and
+Simulation}. \doi{10.1080/00949655.2020.1842408}
+
+Sabino, P. and Cufaro Petroni, N. (2022). Fast simulation of tempered
+stable Ornstein-Uhlenbeck processes. \emph{Computational Statistics}, 37,
+2517--2551. \doi{10.1007/s00180-022-01205-8}
+
+Zhang, S. (2011). Exact simulation of tempered stable Ornstein-Uhlenbeck
+processes. \emph{Journal of Statistical Computation and Simulation}, 81(11),
+1533--1544. \doi{10.1080/00949655.2010.494247}
 }
 \seealso{
 \code{\link[=atropos_moment]{atropos_moment()}} for moments, \code{\link[=atropos_laplace]{atropos_laplace()}} for the
