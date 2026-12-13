@@ -108,11 +108,12 @@ and uses it to test Van Valen's (1973) law of constant extinction.
 
 ## Where the distribution comes from
 
-The Atropos distribution was derived in a Probability course of the MSc in
-Statistics at the Universidade Federal do Rio Grande do Sul (UFRGS), Brazil,
-as a Gamma variable with a random rate. It was then developed in a Survival
-Analysis course, as a model for lifetimes with censoring, and from there
-into this package.
+The Atropos distribution started as an exercise in a Probability course of
+the MSc in Statistics at the Universidade Federal do Rio Grande do Sul
+(UFRGS), Brazil, in 2025: pick an integral from the table of Gradshteyn and
+Ryzhik and turn it into a probability distribution. It was developed in a
+Survival Analysis course later that year, as a model for lifetimes with
+censoring, and from there into this package.
 
 The derivation was independent, and only later did it turn out that the
 same law appears in the simulation of tempered stable
